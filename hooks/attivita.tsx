@@ -1,0 +1,271 @@
+import { atom, read, update } from 'claude-code'
+import type { EngineInterface, Register } from 'claude-code'
+
+import { onFine, onInizio, onStrumento } from './aiuti/registra'
+import { onBarraDopo, onBarraFine, onBarraInizio, onBarraPrima } from './barra/registra'
+import { onDocumentiFine } from './documenti/registra'
+import { onFiloFine, onFiloInizio } from './filo/registra'
+import { onSospesiFine, onSospesiInizio } from './sospesi/registra'
+import { onRisposta, onTurno } from './impara/impara'
+import { mostra } from './impara/registra'
+import type { Attivita, Modifica, Passo, Uso, View } from '../types'
+import { onMisura } from './contesto/registra'
+import { onLimiti } from './limiti/registra'
+
+const PANE = 'workbay'
+const EMPTY: Attivita = { steps: [], files: [], open: '', isBusy: false, usage: null }
+const view = atom({ plugin: 'workbay', key: 'view' } as const, 'home' as View, { shape: 'view-1' })
+const activity = atom({ plugin: 'workbay', key: 'activity' } as const, EMPTY, { shape: 'activity-1' })
+let nextId = 1
+
+const nameOf = (path: string) => path.split(/[\\/]/).pop() ?? path
+const cut = (text: string, max = 90) => {
+  const line = text.replace(/\s+/g, ' ').trim()
+  return line.length > max ? `${line.slice(0, max - 1)}…` : line
+}
+
+/** Una riga che dice che cosa fa uno strumento. */
+export const describe = (tool: string, input: Record<string, unknown>): string => {
+  const of = (name: string) => (typeof input[name] === 'string' ? (input[name] as string) : '')
+  const file = nameOf(of('file_path') || of('notebook_path') || of('path'))
+  switch (tool) {
+    case 'Read': return `Legge ${file}`
+    case 'Edit': case 'NotebookEdit': return `Modifica ${file}`
+    case 'Write': return `Scrive ${file}`
+    case 'Bash': case 'PowerShell': return cut(of('description') || of('command'))
+    case 'Grep': case 'Glob': return `Cerca ${cut(of('pattern'), 60)}`
+    case 'WebSearch': return `Cerca sul web: ${cut(of('query'), 70)}`
+    case 'WebFetch': return `Legge ${cut(of('url'), 70)}`
+    case 'Agent': return `Aiutante: ${cut(of('description'), 70)}`
+    case 'Skill': return `Abilità: ${of('skill')}`
+  }
+  const mcp = /^mcp__(.+?)__(.+)$/.exec(tool)
+  return mcp ? `${mcp[1]!.replace(/_/g, ' ')}: ${mcp[2]!.replace(/_/g, ' ')}` : tool
+}
+
+type Hunk = { oldStart: number; newStart: number; lines: string[] }
+const MAX_LINES = 80
+
+/** Le righe cambiate di un file, come le disegna `Code` con format 'diff'; il troppo lungo si ferma a 80 righe. */
+export const changeOf = (tool: string, input: Record<string, unknown>, result: unknown): Omit<Modifica, 'path'> | undefined => {
+  const out = result as { structuredPatch?: Hunk[]; type?: string } | null | undefined
+  let hunks = Array.isArray(out?.structuredPatch) ? out.structuredPatch : []
+  if (hunks.length === 0 && tool === 'Write' && out?.type === 'create' && typeof input.content === 'string') {
+    hunks = [{ oldStart: 0, newStart: 1, lines: input.content.replace(/\n$/, '').split('\n').map(line => `+${line}`) }]
+  }
+  if (hunks.length === 0) return undefined
+  const all = hunks.flatMap(hunk => hunk.lines)
+  let room = MAX_LINES
+  const parts: string[] = []
+  for (const hunk of hunks) {
+    const lines = hunk.lines.filter(line => !line.startsWith('\\')).slice(0, room)
+    if (lines.length === 0) break
+    room -= lines.length
+    const olds = lines.filter(line => !line.startsWith('+')).length
+    const news = lines.filter(line => !line.startsWith('-')).length
+    // I caratteri di controllo farebbero rifiutare il disegno.
+    parts.push(`@@ -${hunk.oldStart},${olds} +${hunk.newStart},${news} @@`, ...lines.map(line => line.slice(0, 400).replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '')))
+  }
+  return {
+    added: all.filter(line => line.startsWith('+')).length,
+    removed: all.filter(line => line.startsWith('-')).length,
+    patch: parts.join('\n'),
+    isCut: all.length > MAX_LINES,
+  }
+}
+
+async function start($: EngineInterface, tool: string, input: Record<string, unknown>, isHelper: boolean): Promise<number> {
+  const id = nextId++
+  const step: Passo = { id, text: describe(tool, input), phase: 'running', isHelper, seconds: 0 }
+  await update($, activity, (old): Attivita => ({ ...old, steps: [...old.steps, step].slice(-30) }))
+  return id
+}
+
+async function finish($: EngineInterface, id: number, ok: boolean, seconds: number, change?: Modifica) {
+  await update($, activity, (old): Attivita => {
+    const before = change && old.files.find(one => one.path === change.path)
+    return {
+      ...old,
+      steps: old.steps.map(one => (one.id === id ? { ...one, phase: ok ? ('ok' as const) : ('failed' as const), seconds } : one)),
+      files: change
+        ? [
+          { ...change, added: change.added + (before?.added ?? 0), removed: change.removed + (before?.removed ?? 0) },
+          ...old.files.filter(one => one.path !== change.path),
+        ].slice(0, 40)
+        : old.files,
+    }
+  })
+}
+
+type Measured = {
+  context: { percent?: number }
+  rateLimits: readonly { kind: string; percentUsed: number; resetsAt?: string }[]
+  cost?: { usd: number }
+}
+const usageOf = (from: Measured): Uso => ({
+  context: from.context.percent ?? 0,
+  limits: from.rateLimits
+    .filter(one => one.kind === 'five_hour' || one.kind === 'seven_day')
+    .map(one => ({ kind: one.kind as 'five_hour' | 'seven_day', percent: Math.round(one.percentUsed), resetsAt: one.resetsAt ?? '' })),
+  usd: from.cost?.usd ?? 0,
+})
+
+export async function openAttivita($: EngineInterface) {
+  await update($, view, (): View => 'activity')
+  const usage = await $.session.usage().catch(() => undefined)
+  if (usage) await update($, activity, (old): Attivita => ({ ...old, usage: usageOf(usage) }))
+}
+
+const two = (value: number) => String(value).padStart(2, '0')
+const when = (iso: string, kind: string) => {
+  const at = new Date(iso)
+  if (iso === '' || Number.isNaN(at.getTime())) return ''
+  const time = `${two(at.getHours())}:${two(at.getMinutes())}`
+  return kind === 'five_hour' ? `riparte alle ${time}` : `riparte il ${at.getDate()}/${at.getMonth() + 1} alle ${time}`
+}
+
+/** All'avvio della sessione: il motore ammette un solo aggancio, quello di register.tsx. */
+export async function startAttivita($: EngineInterface) {
+  await update($, activity, (old): Attivita => ({
+    ...old, isBusy: false, steps: old.steps.filter(one => one.phase !== 'running'),
+  }))
+  nextId = Math.max(0, ...(await read($, activity)).steps.map(one => one.id)) + 1
+  await $.command.register({ name: 'attivita', description: 'Mostra dal vivo che cosa fa Claude, i file cambiati e i limiti', immediate: true })
+}
+
+export function registerAttivita(on: Parameters<Register>[0]) {
+  on('command.run', { command: 'attivita' }, async $ => {
+    await openAttivita($)
+    await $.ui.open({ id: PANE, title: 'Workbay', focus: true })
+
+    return { text: 'Attività aperta.' }
+  })
+
+  // Guarda soltanto: la chiamata passa com'e' e il suo esito torna com'e'.
+  on('tool.call', async ($, e, next) => {
+    const input = e as unknown as Record<string, unknown>
+    const tool = String(e.tool)
+    const began = await $.clock.now()
+    const id = await start($, tool, input, typeof input.agentId === 'string').catch(() => 0)
+    const bar = typeof input.agentId === 'string' ? 0 : await onBarraPrima($, tool, input).catch(() => 0)
+    const seconds = async () => Math.round((await $.clock.now()) - began) / 1000
+    try {
+      const answer = await next(e)
+      const ok = answer.deny === undefined && answer.isError !== true
+      const path = typeof input.file_path === 'string' ? input.file_path : ''
+      const change = ok && path !== '' && (tool === 'Edit' || tool === 'Write') ? changeOf(tool, input, answer.result) : undefined
+      await finish($, id, ok, await seconds(), change && { path, ...change }).catch(() => undefined)
+      await onBarraDopo($, bar, tool, ok, answer.result ?? answer.deny, change && { path, added: change.added, removed: change.removed }).catch(() => undefined)
+      if (typeof input.agentId !== 'string') onStrumento(tool, input, ok)
+      return answer
+    } catch (error) {
+      await finish($, id, false, await seconds()).catch(() => undefined)
+      await onBarraDopo($, bar, tool, false, String(error)).catch(() => undefined)
+      throw error
+    }
+  })
+
+  on('turn.start', async ($, e, next) => {
+    if ((e as { agentId?: string }).agentId === undefined) {
+      onTurno(e.text)
+      await update($, activity, (old): Attivita => ({ ...old, isBusy: true }))
+      await onInizio($)
+      await onBarraInizio($).catch(() => undefined)
+      await onFiloInizio($, e.text).catch(() => undefined)
+      await onSospesiInizio($).catch(() => undefined)
+    }
+    return next(e)
+  })
+  on('turn.complete', async ($, e, next) => {
+    if (e.agentId === undefined) {
+      await update($, activity, (old): Attivita => ({ ...old, isBusy: false }))
+      await onBarraFine($, e.reason, e.durationMs).catch(() => undefined)
+      onFiloFine($)
+      onSospesiFine($)
+      onDocumentiFine($)
+      if (!e.isAborted) await onFine($, e.answer, e.reason)
+      onRisposta($, e.isAborted ? '' : e.answer, e.reason, saved => mostra($, saved))
+    }
+    return next(e)
+  })
+  on('session.measure', async ($, e, next) => {
+    await onMisura($, e.changed).catch(() => undefined)
+    await onLimiti($, e.rateLimits).catch(() => undefined)
+    await update($, activity, (old): Attivita => ({ ...old, usage: usageOf(e) }))
+    return next(e)
+  })
+
+  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
+    if ((await read($, view)) !== 'activity') return next(e)
+    const { Box, Text, Button, Code } = $.ui.resolve(e)
+    const now = await read($, activity)
+    const running = now.steps.filter(one => one.phase === 'running')
+    const past = now.steps.filter(one => one.phase !== 'running').reverse().slice(0, 12)
+    const level = (percent: number) => (percent >= 90 ? 'error' : percent >= 75 ? 'warning' : undefined)
+    const bar = (name: string, percent: number, note: string) => (
+      <Box key={`bar-${name}`} flexDirection="column" gap={0.5}>
+        <Box justifyContent="space-between" gap={1} flexWrap="wrap">
+          <Text>{name}</Text>
+          <Text size="footnote" tabular color={level(percent)} dimColor={!level(percent)}>{percent}%{note === '' ? '' : ` · ${note}`}</Text>
+        </Box>
+        <Box width="100%" height={0.3} backgroundColor="promptBorder">
+          <Box width={`${Math.min(100, Math.max(0, percent))}%`} height={0.3} backgroundColor={level(percent) ?? '#5b8def'} />
+        </Box>
+      </Box>
+    )
+
+    return (
+      <Box flexDirection="column" gap={1}>
+        <Box><Button key="back" label="‹ Workbay" onPress={() => update($, view, (): View => 'home')} /></Box>
+        <Box justifyContent="space-between" alignItems="center" gap={1} flexWrap="wrap">
+          <Text weight="semibold" size="heading">Attività</Text>
+          {now.isBusy ? <Text color="success" size="footnote">● Claude sta lavorando</Text> : <Text dimColor size="footnote">○ In attesa</Text>}
+        </Box>
+
+        <Box flexDirection="column" gap={1} borderStyle="round" backgroundColor="userMessageBackground">
+          {now.usage === null && <Text dimColor>I consumi compaiono dopo la prima risposta.</Text>}
+          {now.usage && bar('Contesto della chat', now.usage.context, '')}
+          {now.usage?.limits.map(one => bar(one.kind === 'five_hour' ? 'Limite 5 ore' : 'Limite 7 giorni', one.percent, when(one.resetsAt, one.kind)))}
+          {now.usage && now.usage.usd > 0 && (
+            <Text dimColor size="footnote">Valore a listino: circa {now.usage.usd.toFixed(2).replace('.', ',')} $. Con un abbonamento non è un addebito.</Text>
+          )}
+        </Box>
+
+        {now.files.length > 0 && <Text dimColor weight="medium" size="footnote">File cambiati ({now.files.length})</Text>}
+        {now.files.map(file => (
+          <Box key={`file-${file.path}`} flexDirection="column" gap={0.5}>
+            <Button
+              key={`open-${file.path}`} plain label={`${nameOf(file.path)}: ${file.added} righe aggiunte, ${file.removed} tolte`}
+              onPress={() => update($, activity, (old): Attivita => ({ ...old, open: old.open === file.path ? '' : file.path }))}
+            >
+              <Box
+                key={`card-${file.path}`} gap={1} alignItems="center" borderStyle="round"
+                backgroundColor="userMessageBackground" hover={{ backgroundColor: 'userMessageBackgroundHover' }}
+              >
+                <Box flexGrow={1} flexShrink={1}><Text wrap="truncate-end">{nameOf(file.path)}</Text></Box>
+                <Text size="footnote" tabular color="success">+{file.added}</Text>
+                <Text size="footnote" tabular color="error">−{file.removed}</Text>
+                <Text dimColor>{now.open === file.path ? '⌄' : '›'}</Text>
+              </Box>
+            </Button>
+            {now.open === file.path && <Text dimColor size="footnote" wrap="truncate-start">{file.path}</Text>}
+            {now.open === file.path && <Code source={file.patch} format="diff" path={file.path} />}
+            {now.open === file.path && file.isCut && <Text dimColor size="footnote">Mostro solo le prime 80 righe.</Text>}
+          </Box>
+        ))}
+
+        <Text dimColor weight="medium" size="footnote">Passi</Text>
+        {now.steps.length === 0 && <Text dimColor>Qui compare ogni file letto, comando eseguito e ricerca.</Text>}
+        {[...running, ...past].map(one => (
+          <Box key={`step-${one.id}`} gap={1}>
+            <Text color={one.phase === 'ok' ? 'success' : one.phase === 'failed' ? 'error' : 'warning'}>
+              {one.phase === 'running' ? '●' : one.phase === 'ok' ? '✓' : '✗'}
+            </Text>
+            <Box flexGrow={1} flexShrink={1}><Text wrap="truncate-end">{one.isHelper ? '↳ ' : ''}{one.text}</Text></Box>
+            {one.phase !== 'running' && one.seconds >= 1 && <Text dimColor size="footnote" tabular>{Math.round(one.seconds)} s</Text>}
+          </Box>
+        ))}
+      </Box>
+    )
+  })
+}

@@ -1,0 +1,14 @@
+{
+  "name": "workbay",
+  "description": "Workbay, un pannello di strumenti per Claude Code",
+  "owner": {
+    "name": "EdoardoDevelop"
+  },
+  "plugins": [
+    {
+      "name": "workbay",
+      "source": "./",
+      "description": "Un pannello di fianco alla chat di Claude Code, in italiano: attività di Claude con barra viva, filo della conversazione, cose in sospeso, documenti della conversazione, disegni di sfondo, luce attorno al campo di testo, risposte a capitoli, consiglio di più AI, contesto e limiti del piano, accesso remoto a Windows e Linux, memoria con mappa, aspetto delle risposte e temi"
+    }
+  ]
+}
