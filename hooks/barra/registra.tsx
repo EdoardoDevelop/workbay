@@ -6,9 +6,9 @@ import type { Elements, EngineInterface, Register, RenderElement } from 'claude-
 import type { Barra, FileCambiato, Voce } from '../../types'
 import { freccia } from '../freccia'
 import { erroreOf } from '../passaggi/passi'
-import { conti, durata, finale, fine, inizio, isServizio, pianoOf, tacche, tappa, titolo, VUOTA } from './conto'
+import { conti, durata, finale, fine, inizio, isServizio, pianoOf, ripetuti, tacche, tappa, titolo, VUOTA } from './conto'
 
-const bar = atom({ plugin: 'workbay', key: 'bar' } as const, VUOTA, { shape: 'bar-1' })
+const bar = atom({ plugin: 'workbay', key: 'bar' } as const, VUOTA, { shape: 'bar-2' })
 const barOn = atom({ plugin: 'workbay', key: 'barOn' } as const, true)
 
 let began = 0
@@ -74,6 +74,10 @@ export async function onBarraDopo($: EngineInterface, id: number, tool: string, 
   await update($, bar, (old): Barra => fine(old, id, ok, error, change))
 }
 
+export async function onBarraRipetuti($: EngineInterface, ids: readonly number[]) {
+  await update($, bar, (old): Barra => ripetuti(old, ids))
+}
+
 export async function onBarraFine($: EngineInterface, end: Barra['end'], ms: number) {
   turn++
   await update($, bar, (old): Barra => (old.steps.length === 0 ? VUOTA : {
@@ -84,7 +88,7 @@ export async function onBarraFine($: EngineInterface, end: Barra['end'], ms: num
 }
 
 type Ui = Elements['desktop']
-const COLOR: Record<Voce['phase'], string> = { ok: 'success', bad: 'warning', run: '#5b8def', todo: 'promptBorder' }
+const COLOR: Record<Voce['phase'], string> = { ok: 'success', bad: 'warning', redo: '#8a8f98', run: '#5b8def', todo: 'promptBorder' }
 
 function drawTacche(ui: Ui, now: Barra): RenderElement {
   const { Box, Svg } = ui
@@ -137,6 +141,7 @@ export async function drawBarra($: EngineInterface, ui: Ui): Promise<RenderEleme
         {count.commands > 0 && chip('c-comandi', plural(count.commands, 'comando riuscito', 'comandi riusciti'), '#22c55e24', 'success')}
         {count.others > 0 && chip('c-altri', plural(count.others, 'altro passaggio', 'altri passaggi'), '#8a8f9824')}
         {count.bad > 0 && chip('c-errori', plural(count.bad, 'non riuscito', 'non riusciti'), '#f5a52424', 'warning')}
+        {count.redo > 0 && chip('c-ripetuti', plural(count.redo, 'ripetuto', 'ripetuti'), '#8a8f9824')}
         </Box>
         {hasMore && <Button key="barra-apri" plain dimColor label={now.isOpen ? 'Nascondi' : 'Dettagli'} onPress={() => update($, bar, (old): Barra => ({ ...old, isOpen: !old.isOpen }))}>
           <Box key="barra-apri-riga" gap={0.5} alignItems="center"><Text dimColor size="footnote">{now.isOpen ? 'Nascondi' : 'Dettagli'}</Text><Svg source={freccia(now.isOpen)} alt="" width={14} height={14} /></Box>
@@ -152,7 +157,7 @@ export async function drawBarra($: EngineInterface, ui: Ui): Promise<RenderEleme
         </Box>
       ))}
       {now.isOpen && now.files.length > 8 && <Text dimColor size="footnote">{`… e altri ${now.files.length - 8} file`}</Text>}
-      {now.isOpen && now.errors.map((text, i) => <Text key={`be-${i}`} size="footnote" color="warning">{text}</Text>)}
+      {now.isOpen && now.errors.map(one => <Text key={`be-${one.id}`} size="footnote" color="warning">{one.text}</Text>)}
     </Box>
   )
 }

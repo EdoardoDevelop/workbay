@@ -25,7 +25,7 @@ test('barra: regole', async () => {
   expect(plan.map(one => one.phase)).toEqual(['ok', 'ok', 'run'])
   expect(pianoOf(plan, 'mcp__ccd_turn__wrap_up', {}).map(one => one.phase)).toEqual(['ok', 'ok', 'ok'])
   expect(tacche({ ...VUOTA, phase: 'work', steps: [{ id: 1, text: '', phase: 'ok', isCommand: true }] })).toEqual(['ok', 'run'])
-  expect(conti(VUOTA)).toEqual({ files: 0, commands: 0, others: 0, bad: 0 })
+  expect(conti(VUOTA)).toEqual({ files: 0, commands: 0, others: 0, bad: 0, redo: 0 })
 })
 
 test('barra: dal lavoro al riepilogo', async ($, on) => {
@@ -37,10 +37,11 @@ test('barra: dal lavoro al riepilogo', async ($, on) => {
   on('process.read', async () => { await new Promise<void>(() => {}); return undefined as never })
   on('ui.render', { component: 'AbovePrompt' }, () => ({ type: 'Text', props: {}, children: ['VUOTO'] }) as never)
   let hold: (() => void) | undefined
+  let flaky = 0
   on('tool.call', async (_$, e) => {
     const input = e as unknown as Record<string, unknown>
     if (input.command === 'lento') await new Promise<void>(done => { hold = done })
-    if (input.command === 'rotto') return { result: 'Exit code 1\nhost sconosciuto', isError: true } as never
+    if (input.command === 'rotto' || (input.command === 'instabile' && flaky-- > 0)) return { result: 'Exit code 1\nhost sconosciuto', isError: true } as never
     if (String(e.tool) === 'Edit') return { result: { structuredPatch: [{ oldStart: 1, newStart: 1, lines: ['-a', '+b', '+c'] }] } } as never
     return { result: { stdout: 'ok', stderr: '' } } as never
   })
@@ -91,6 +92,42 @@ test('barra: dal lavoro al riepilogo', async ($, on) => {
   expect(await text()).toContain('2 min 40 s')
   await ui.press({ key: 'barra-chiudi' })
   expect(await text()).toContain('VUOTO')
+
+  // La stessa chiamata ripetuta e riuscita non lascia errori; un comando diverso non la salva.
+  const row = async (id: string) => {
+    const one = await $.ui.mount({ plugin: 'workbay', component: 'ToolUse', requestId: id, surface: 'desktop', props: { tool_use_id: id, tool: 'Bash', input: { command: 'instabile' }, output: 'host sconosciuto', isRunning: false, isErrored: true, isInterrupted: false } } as never) as unknown as Ui
+    const seen = JSON.stringify(await one.drawn())
+    await one.unmount()
+    return seen
+  }
+  await begin()
+  flaky = 2
+  await call('Bash', { command: 'instabile', description: 'Pubblico', tool_use_id: 'p1' })
+  expect(await row('p1')).toContain('Non riuscito')
+  await call('Bash', { command: 'altro', tool_use_id: 'p2' })
+  expect(await row('p1')).toContain('Non riuscito')
+  await call('Bash', { command: 'instabile', description: 'Ripubblico', tool_use_id: 'p3' })
+  await call('Bash', { command: 'instabile', description: 'Pubblico', tool_use_id: 'p4' })
+  await call('Bash', { command: 'rotto', description: 'Interrogo', tool_use_id: 'p5' })
+  await end('answer', 7000)
+  const again = await text()
+  for (const word of ['2 comandi riusciti', '2 ripetuti', '1 non riuscito']) expect(again).toContain(word)
+  await ui.press({ key: 'barra-apri' })
+  expect(await text()).toContain('Interrogo — host sconosciuto')
+  expect(await text()).not.toContain('ubblico — ')
+  for (const id of ['p1', 'p3']) {
+    expect(await row(id)).toContain('Ripetuto, poi riuscito')
+    expect(await row(id)).not.toContain('host sconosciuto')
+  }
+  expect(await row('p5')).toContain('Non riuscito')
+  await begin()
+  flaky = 1
+  await call('Bash', { command: 'instabile', tool_use_id: 'q1' })
+  await call('Bash', { command: 'instabile', tool_use_id: 'q2' })
+  await end('answer', 7000)
+  expect(await text()).toContain('1 ripetuto')
+  expect(await text()).not.toContain('non riuscit')
+  expect(await text()).not.toContain('Dettagli')
 
   await begin()
   await call('Read', { file_path: 'a' })

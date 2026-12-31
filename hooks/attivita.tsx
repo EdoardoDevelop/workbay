@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { Elements, EngineInterface, Register } from 'claude-code'
 
 import { onFine, onInizio, onStrumento } from './aiuti/registra'
-import { onBarraDopo, onBarraFine, onBarraInizio, onBarraPrima } from './barra/registra'
+import { onBarraDopo, onBarraFine, onBarraInizio, onBarraPrima, onBarraRipetuti } from './barra/registra'
 import { onDocumentiFine } from './documenti/registra'
 import { onFiloFine, onFiloInizio } from './filo/registra'
 import { onSospesiFine, onSospesiInizio } from './sospesi/registra'
@@ -10,6 +10,7 @@ import { onRisposta, onTurno } from './impara/impara'
 import { mostra } from './impara/registra'
 import type { Attivita, Modifica, Passo, Uso, View } from '../types'
 import { pezzi, RIQUADRO } from './quieta'
+import { segnaRipetuti } from './passaggi/registra'
 import { onMisura } from './contesto/registra'
 import { onLimiti } from './limiti/registra'
 
@@ -18,6 +19,25 @@ const EMPTY: Attivita = { steps: [], files: [], open: '', isBusy: false, usage: 
 const view = atom({ plugin: 'workbay', key: 'view' } as const, 'home' as View, { shape: 'view-1' })
 const activity = atom({ plugin: 'workbay', key: 'activity' } as const, EMPTY, { shape: 'activity-1' })
 let nextId = 1
+/** I tentativi non riusciti di questa risposta, per chiamata: se la stessa poi riesce non sono piu' errori. */
+const mancati = new Map<string, { step: number; bar: number; use: string }[]>()
+
+/** La stessa chiamata: per un comando conta il comando, non la descrizione. */
+export const chiaveOf = (tool: string, input: Record<string, unknown>): string => {
+  const { tool_use_id: _id, agentId, ...rest } = input
+  return JSON.stringify([agentId ?? '', tool, tool === 'Bash' || tool === 'PowerShell' ? input.command : rest])
+}
+
+async function onEsito($: EngineInterface, key: string, ok: boolean, one: { step: number; bar: number; use: string }) {
+  const before = mancati.get(key) ?? []
+  if (!ok) { mancati.set(key, [...before, one]); return }
+  if (before.length === 0) return
+  mancati.delete(key)
+  const steps = before.map(old => old.step)
+  await update($, activity, (old): Attivita => ({ ...old, steps: old.steps.map(step => (steps.includes(step.id) ? { ...step, phase: 'redone' as const } : step)) }))
+  await onBarraRipetuti($, before.map(old => old.bar))
+  await segnaRipetuti($, before.map(old => old.use).filter(use => use !== ''))
+}
 
 const nameOf = (path: string) => path.split(/[\\/]/).pop() ?? path
 const cut = (text: string, max = 90) => {
@@ -149,6 +169,8 @@ export function registerAttivita(on: Parameters<Register>[0]) {
     const began = await $.clock.now()
     const id = await start($, tool, input, typeof input.agentId === 'string').catch(() => 0)
     const bar = typeof input.agentId === 'string' ? 0 : await onBarraPrima($, tool, input).catch(() => 0)
+    const key = chiaveOf(tool, input)
+    const mine = { step: id, bar, use: typeof input.tool_use_id === 'string' ? input.tool_use_id : '' }
     const seconds = async () => Math.round((await $.clock.now()) - began) / 1000
     try {
       const answer = await next(e)
@@ -157,11 +179,13 @@ export function registerAttivita(on: Parameters<Register>[0]) {
       const change = ok && path !== '' && (tool === 'Edit' || tool === 'Write') ? changeOf(tool, input, answer.result) : undefined
       await finish($, id, ok, await seconds(), change && { path, ...change }).catch(() => undefined)
       await onBarraDopo($, bar, tool, ok, answer.result ?? answer.deny, change && { path, added: change.added, removed: change.removed }).catch(() => undefined)
+      await onEsito($, key, ok, mine).catch(() => undefined)
       if (typeof input.agentId !== 'string') onStrumento(tool, input, ok)
       return answer
     } catch (error) {
       await finish($, id, false, await seconds()).catch(() => undefined)
       await onBarraDopo($, bar, tool, false, String(error)).catch(() => undefined)
+      await onEsito($, key, false, mine).catch(() => undefined)
       throw error
     }
   })
@@ -169,6 +193,7 @@ export function registerAttivita(on: Parameters<Register>[0]) {
   on('turn.start', async ($, e, next) => {
     if ((e as { agentId?: string }).agentId === undefined) {
       onTurno(e.text)
+      mancati.clear()
       await update($, activity, (old): Attivita => ({ ...old, isBusy: true }))
       await onInizio($)
       await onBarraInizio($).catch(() => undefined)
@@ -261,11 +286,12 @@ export function registerAttivita(on: Parameters<Register>[0]) {
           {now.steps.length === 0 && <Text dimColor size="footnote">Qui compare ogni file letto, comando eseguito e ricerca.</Text>}
           {[...running, ...past].map(one => (
             <Box key={`step-${one.id}`} gap={1} alignItems="center" paddingLeft={one.isHelper ? 2 : 0}>
-              <Text size="footnote" color={one.phase === 'ok' ? 'success' : one.phase === 'failed' ? 'error' : 'warning'}>
-                {one.phase === 'running' ? '●' : one.phase === 'ok' ? '✓' : '✗'}
+              <Text size="footnote" color={one.phase === 'ok' ? 'success' : one.phase === 'failed' ? 'error' : one.phase === 'redone' ? undefined : 'warning'} dimColor={one.phase === 'redone'}>
+                {one.phase === 'running' ? '●' : one.phase === 'ok' ? '✓' : one.phase === 'redone' ? '↻' : '✗'}
               </Text>
               <Box flexGrow={1} flexShrink={1}><Text size="footnote" weight={one.phase === 'running' ? 'semibold' : undefined} wrap="truncate-end">{one.isHelper ? '↳ ' : ''}{one.text}</Text></Box>
               {one.phase === 'running' && <Text color="warning" size="caption">In corso</Text>}
+              {one.phase === 'redone' && <Text dimColor size="caption">Ripetuto, poi riuscito</Text>}
               {one.phase !== 'running' && one.seconds >= 1 && <Text dimColor size="caption" tabular>{Math.round(one.seconds)} s</Text>}
             </Box>
           ))}

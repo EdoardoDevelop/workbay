@@ -1,5 +1,9 @@
 # Novità
 
+## 0.27.1
+
+- Un comando non riuscito, ripetuto uguale e poi riuscito, non conta più come errore: la barra segna «1 ripetuto» in grigio, e così le righe nella chat e il pannello Attività
+
 ## 0.27.0
 
 Grafica nuova in tutti i pannelli. La mappa della memoria resta com'era.

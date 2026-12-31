@@ -82,7 +82,7 @@ export type Consiglio = {
   error: string
 }
 
-export type Passo = { id: number; text: string; phase: 'running' | 'ok' | 'failed'; isHelper: boolean; seconds: number }
+export type Passo = { id: number; text: string; /** `redone`: non riuscito, ma la stessa chiamata ripetuta poi e' riuscita. */ phase: 'running' | 'ok' | 'failed' | 'redone'; isHelper: boolean; seconds: number }
 
 export type Modifica = { path: string; added: number; removed: number; patch: string; isCut: boolean }
 
@@ -99,7 +99,8 @@ export type Ripresa = { at: number; question: string; answer: string; open: stri
 
 export type Attivita = { steps: Passo[]; files: Modifica[]; open: string; isBusy: boolean; usage: Uso | null }
 
-export type Voce = { text: string; phase: 'todo' | 'run' | 'ok' | 'bad' }
+/** `redo`: non riuscito, ma la stessa chiamata ripetuta poi e' riuscita. */
+export type Voce = { text: string; phase: 'todo' | 'run' | 'ok' | 'bad' | 'redo' }
 export type FileCambiato = { path: string; added: number; removed: number }
 
 /** Il lavoro della risposta in corso (`work`) o dell'ultima finita (`done`); `off` non mostra nulla. */
@@ -111,7 +112,8 @@ export type Barra = {
   /** I passaggi, nell'ordine in cui sono partiti. */
   steps: (Voce & { id: number; isCommand: boolean })[]
   files: FileCambiato[]
-  errors: string[]
+  /** Gli errori ancora aperti; `id` e' il passaggio. */
+  errors: { id: number; text: string }[]
   end: 'answer' | 'aborted' | 'refusal' | 'error'
   isOpen: boolean
 }
@@ -230,6 +232,7 @@ declare module 'claude-code' {
       release: Shaped<Versione>
       updatesOn: boolean
       opened: Shaped<Record<string, boolean>>
+      redone: Shaped<string[]>
       helps: Shaped<Aiuti>
       last: Shaped<Ripresa | null>
       checks: Shaped<Record<string, string>>

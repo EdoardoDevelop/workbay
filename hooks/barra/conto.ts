@@ -60,9 +60,16 @@ export function fine(bar: Barra, id: number, ok: boolean, error: string, change?
     files: change
       ? [...bar.files.filter(one => one.path !== change.path), { path: change.path, added: change.added + (old?.added ?? 0), removed: change.removed + (old?.removed ?? 0) }]
       : bar.files,
-    errors: ok ? bar.errors : [...bar.errors, cut(`${step.text.replace(/^Eseguo: /, '')}${error === '' ? '' : ` — ${error}`}`, 200)].slice(-6),
+    errors: ok ? bar.errors : [...bar.errors, { id, text: cut(`${step.text.replace(/^Eseguo: /, '')}${error === '' ? '' : ` — ${error}`}`, 200) }].slice(-6),
   }
 }
+
+/** I tentativi non riusciti la cui ripetizione e' andata bene: non sono piu' errori aperti. */
+export const ripetuti = (bar: Barra, ids: readonly number[]): Barra => ({
+  ...bar,
+  steps: bar.steps.map(one => (one.phase === 'bad' && ids.includes(one.id) ? { ...one, phase: 'redo' as const } : one)),
+  errors: bar.errors.filter(one => !ids.includes(one.id)),
+})
 
 /** Le tacche: le tappe se ci sono, se no i passaggi (gli ultimi 30, e quello che verra'). */
 export function tacche(bar: Barra): Voce['phase'][] {
@@ -97,5 +104,5 @@ export const finale = (bar: Barra) => `${FINALE[bar.end]} ${durata(bar.seconds)}
 export function conti(bar: Barra) {
   const good = bar.steps.filter(one => one.phase === 'ok')
   const commands = good.filter(one => one.isCommand).length
-  return { files: bar.files.length, commands, others: good.length - commands, bad: bar.steps.filter(one => one.phase === 'bad').length }
+  return { files: bar.files.length, commands, others: good.length - commands, bad: bar.steps.filter(one => one.phase === 'bad').length, redo: bar.steps.filter(one => one.phase === 'redo').length }
 }

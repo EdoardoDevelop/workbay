@@ -1,7 +1,7 @@
 {
   "name": "workbay",
   "displayName": "Workbay",
-  "version": "0.27.0",
+  "version": "0.27.1",
   "description": "Un pannello di fianco alla chat di Claude Code, in italiano: attività di Claude con barra viva, filo della conversazione, cose in sospeso, documenti della conversazione, disegni di sfondo, luce attorno al campo di testo, risposte a capitoli, consiglio di più AI, contesto e limiti del piano, accesso remoto a Windows e Linux, memoria con mappa, aspetto delle risposte e temi",
   "author": {
     "name": "EdoardoDevelop"
