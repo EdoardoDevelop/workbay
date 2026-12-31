@@ -34,6 +34,9 @@ test('contesto: voci pesate, dettagli apribili, conto preciso solo a richiesta, 
   const text = async () => JSON.stringify(await ui.drawn())
   await ui.press({ key: 'ctx-read' })
   expect(asked).toEqual(['summary'])
+  // Chiusi, i dettagli non si vedono.
+  expect(await text()).not.toContain('Prompt di sistema')
+  await ui.press({ key: 'ctx-more' })
   const shown = await text()
   expect(shown).toContain('83')
   expect(shown).toContain('330K')

@@ -136,7 +136,8 @@ test('le pagine si cercano, si aprono e si archiviano dopo conferma', async ($, 
   const row = async (title: string) => (await ui.findAll({ type: 'Button' })).find(one => (one as unknown as { props: { label?: string } }).props.label === title) as unknown as { key: string } | undefined
   const open = async (title: string) => { await ui.press({ key: (await row(title))!.key }) }
   expect(await has(/2 pagine · 1 note/)).toBeDefined()
-  expect(await ui.find({ type: 'Svg' })).toBeUndefined()
+  // Solo i segni piccoli: la mappa sta nella sua finestra.
+  for (const one of await ui.findAll({ type: 'Svg' })) expect((one as unknown as { props: { width: number } }).props.width).toBeLessThan(40)
   expect(await ui.find({ type: 'Client' })).toBeUndefined()
   await ui.input({ key: 'query', text: 'virtualizz' })
   expect(await row('Proxmox VE')).toBeDefined()
@@ -259,7 +260,7 @@ test('impara: dopo la risposta salva, avvisa e annulla', async ($, on) => {
   await ui.press({ key: 'settings' })
   await ui.press({ key: 'tab-learned' })
   const shown = JSON.stringify(await ui.drawn())
-  for (const word of ['Imparato (5)', '☑ Impara da solo', 'Nota superata, archiviata', '27/12/2026 · Bianchi']) expect(shown).toContain(word)
+  for (const word of ['Imparato 5', 'Impara da solo: acceso', 'Nota superata, archiviata', '27/12/2026 · Bianchi']) expect(shown).toContain(word)
   const log = () => files[`${ROOT}/imparato.jsonl`]!.trim().split('\n').map(line => JSON.parse(line) as { id: string; kind: string; page?: string; text: string })
   for (const one of log()) await ui.press({ key: `undo-${one.id}` })
   expect(files[`${ROOT}/pagine/Bianchi.md`]).toBe(undefined)

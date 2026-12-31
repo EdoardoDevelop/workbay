@@ -89,7 +89,7 @@ test('consiglio: risposte, sintesi, scelta ricordata e conferma dello strumento'
   expect(seen).toContain('parere di sonnet')
   expect(asked).toEqual(['opus', 'sonnet', 'opus'])
   await ui.press({ key: 'seat-haiku' })
-  expect((await ui.find({ key: 'seat-haiku' }))?.text).toContain('☑')
+  expect(JSON.stringify(await ui.drawn())).toContain('Claude Haiku, scelto')
 
   expect(kept.get('consiglio')).toEqual(['opus', 'sonnet', 'haiku'])
 
@@ -121,7 +121,7 @@ test('disegni: ogni formato si disegna, si spegne dal pannello', async ($, on) =
   const pane = await $.ui.mount(PANE)
   await pane.press({ key: 'drawings' })
   await pane.press({ key: 'draw-on' })
-  expect((await pane.find({ key: 'draw-on' }))?.text).toContain('☐')
+  expect(JSON.stringify(await pane.drawn())).toContain('Schemi, grafici e formule: spento')
   expect(kept.get('drawOn')).toBe(false)
   await pane.unmount()
 })

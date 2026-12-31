@@ -4,6 +4,7 @@ import { atom, read, update } from 'claude-code'
 import type { Elements, EngineInterface, Register, RenderElement } from 'claude-code'
 
 import type { Sospesi, SospesiVista, View, Attesa } from '../../types'
+import { AZZURRO, pezzi } from '../quieta'
 import { conSpunte, segnaInChat } from '../risposte/spunte'
 import { dividiVoci, nomeOf, turniOf, unisci, type Messaggio } from './regole'
 
@@ -94,19 +95,23 @@ export async function quantiSospesi($: EngineInterface) { return dividiVoci(awai
 
 export async function drawSospesi($: EngineInterface, ui: Elements['desktop']): Promise<RenderElement> {
   const { Box, Button, Input, Markdown, Svg, Text } = ui
-  if (!(await read($, pendingOn))) return <Text dimColor>L’elenco delle cose in sospeso è spento.</Text>
+  const { testa, tasto, elenco, occhiello, apri } = pezzi(ui, true)
+  const back = () => update($, view, (): View => 'home')
+  if (!(await read($, pendingOn))) return <Box flexDirection="column" gap={1.2}>{testa('In sospeso', back)}<Text dimColor>L’elenco delle cose in sospeso è spento.</Text></Box>
   const [{ ora, vecchie, fatte }, now] = [dividiVoci(await conSpunte($, await read($, pending))), await read($, pendingView)]
   const riga = (one: Attesa) => {
     const isOpen = now.reading?.id === one.id
     return (
-      <Box key={`voce-${one.id}`} flexDirection="column" gap={0.5} paddingY={0.25}>
-        <Box gap={1} alignItems="flex-start">
-          <Box flexShrink={0}><Button key={`fatta-${one.id}`} plain label={`${one.isDone ? 'Rimetti in sospeso' : 'Segna fatta'}: ${one.text}`} onPress={() => segna($, [one.id], !one.isDone)}>
-            <Box flexShrink={0}><Svg source={casella(one.isDone === true)} alt="" width={16} height={16} /></Box>
+      <Box key={`voce-${one.id}`} flexDirection="column" gap={0.5} paddingX={1.5} paddingY={0.4}>
+        <Box gap={1} alignItems="center">
+          <Box flexGrow={1} flexShrink={1}><Button key={`fatta-${one.id}`} plain label={`${one.isDone ? 'Rimetti in sospeso' : 'Segna fatta'}: ${one.text}`} onPress={() => segna($, [one.id], !one.isDone)}>
+            <Box key={`fondo-${one.id}`} width="100%" gap={1} alignItems="center">
+              <Box flexShrink={0}><Svg source={casella(one.isDone === true)} alt="" width={16} height={16} /></Box>
+              <Box flexGrow={1} flexShrink={1}><Text weight={one.kind === 'domanda' || one.kind === 'via' ? 'medium' : undefined} dimColor={one.isDone === true}>{one.text}</Text></Box>
+            </Box>
           </Button></Box>
-          <Box flexGrow={1} flexShrink={1}><Text dimColor={one.isDone === true}>{one.text}</Text></Box>
-          {!one.isDone && <Button key={`riprendi-${one.id}`} plain dimColor label="Riprendi" onPress={async () => { await $.prompt.fill({ text: `A proposito di «${one.text}»: ` }) }} />}
-          {one.reply !== '' && <Button key={`leggi-${one.id}`} plain dimColor label={isOpen ? 'Chiudi' : 'Leggi'} onPress={() => (isOpen ? update($, pendingView, (old): SospesiVista => ({ ...old, reading: null })) : leggi($, one))} />}
+          {!one.isDone && tasto(`riprendi-${one.id}`, 'riprendi', 'Riprendi in chat', () => $.prompt.fill({ text: `A proposito di «${one.text}»: ` }), { color: AZZURRO })}
+          {one.reply !== '' && tasto(`leggi-${one.id}`, 'leggi', isOpen ? 'Chiudi la risposta' : 'Leggi la risposta', () => (isOpen ? update($, pendingView, (old): SospesiVista => ({ ...old, reading: null })) : leggi($, one)), { isOn: isOpen })}
         </Box>
         {isOpen && (
           <Box flexDirection="column" paddingLeft={2} gap={0.5}>
@@ -121,30 +126,24 @@ export async function drawSospesi($: EngineInterface, ui: Elements['desktop']): 
   const altre = (kind: 'vecchie' | 'fatte', label: string, list: Attesa[]) => list.length > 0 && (
     <Box key={`blocco-${kind}`} flexDirection="column" gap={0.5}>
       <Box position="relative" gap={1}>
-        <Button key={`mostra-${kind}`} plain dimColor label={`${now.more === kind ? 'Nascondi' : 'Mostra'} ${label} (${list.length})`} onPress={() => update($, pendingView, (old): SospesiVista => ({ ...old, more: old.more === kind ? '' : kind }))} />
+        {apri(`mostra-${kind}`, `${now.more === kind ? 'Nascondi' : 'Mostra'} ${label} (${list.length})`, now.more === kind, () => update($, pendingView, (old): SospesiVista => ({ ...old, more: old.more === kind ? '' : kind })))}
         {kind === 'vecchie' && now.more === kind && <Button key="chiudi-vecchie" plain dimColor label="Segnale tutte fatte" onPress={() => segna($, list.map(one => one.id), true)} />}
       </Box>
-      {now.more === kind && list.slice(0, 60).map(riga)}
+      {now.more === kind && elenco(`elenco-${kind}`, list.slice(0, 60).map(riga))}
       {now.more === kind && list.length > 60 && <Text dimColor size="footnote">{`… e altre ${list.length - 60}`}</Text>}
     </Box>
   )
   return (
-    <Box flexDirection="column" gap={1}>
-      <Box gap={1} alignItems="center">
-        <Text weight="semibold" size="heading">In sospeso</Text>
-        <Text dimColor tabular>{String(ora.length)}</Text>
-      </Box>
+    <Box flexDirection="column" gap={1.2}>
+      {testa('In sospeso', back, { count: ora.length, tone: ora.length > 0 ? 'attesa' : 'grigio' })}
       {ora.length === 0 && <Text dimColor>Niente aspetta te in questa conversazione.</Text>}
       {GRUPPI.map(({ kind, title, color }) => {
         const list = ora.filter(one => one.kind === kind).reverse()
         const rows = kind === 'passo' || kind === 'mia' ? list.reverse() : list
         return rows.length > 0 && (
-          <Box key={`gruppo-${kind}`} flexDirection="column" borderStyle="round" backgroundColor="userMessageBackground">
-            <Box gap={1} alignItems="center">
-              <Text color={color}>●</Text>
-              <Text weight="medium" size="footnote">{title}</Text>
-            </Box>
-            {rows.map(riga)}
+          <Box key={`gruppo-${kind}`} flexDirection="column" gap={0.5}>
+            {occhiello(title, color)}
+            {elenco(`elenco-${kind}`, rows.map(riga))}
           </Box>
         )
       })}
@@ -155,7 +154,7 @@ export async function drawSospesi($: EngineInterface, ui: Elements['desktop']): 
       />
       {altre('vecchie', 'le più vecchie', vecchie)}
       {altre('fatte', 'le fatte', fatte)}
-      <Text dimColor size="footnote">Le voci sono riconosciute dal testo delle risposte: qualcuna può mancare o essere di troppo.</Text>
+      <Text dimColor size="caption">Le voci sono riconosciute dal testo delle risposte: qualcuna può mancare o essere di troppo.</Text>
     </Box>
   )
 }
@@ -172,7 +171,6 @@ export function registerSospesi(on: Parameters<Register>[0]) {
     const { Box, Button, Text } = $.ui.resolve(e)
     const back = <Box><Button key="back" label="‹ Workbay" onPress={() => update($, view, (): View => 'home')} /></Box>
     if (e.surface !== 'desktop') return <Box flexDirection="column" gap={1}>{back}<Text dimColor>L’elenco si usa nell’app Claude Desktop.</Text></Box>
-    const body = await drawSospesi($, $.ui.resolve(e))
-    return <Box flexDirection="column" gap={1}>{back}{body}</Box>
+    return drawSospesi($, $.ui.resolve(e))
   })
 }

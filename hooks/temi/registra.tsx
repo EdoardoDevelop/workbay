@@ -1,11 +1,12 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register, RenderElement } from 'claude-code'
+import type { Elements, EngineInterface, Register, RenderElement } from 'claude-code'
 
 import { onDomanda } from '../aiuti/registra'
 import { LUCE, conLuce, drawAlone, isAloneOn, overLuce, rileggiAlone, sfondoVuoto, vuotoOf } from '../alone/registra'
 import { drawCopertine, rileggiCopertine, scenaOf, sfondoOf, startCopertine } from '../copertine/registra'
 import { onMessaggio } from '../impara/impara'
 import type { Tema, View } from '../../types'
+import { pezzi, RIQUADRO, TONI } from '../quieta'
 import { LOOKS } from './colori'
 import type { Look } from './colori'
 import { DISCORD, DOTS } from './claudecord'
@@ -19,6 +20,8 @@ const PANE = 'workbay'
 const KEY = 'tema'
 const view = atom({ plugin: 'workbay', key: 'view' } as const, 'home' as View, { shape: 'view-1' })
 const tema = atom({ plugin: 'workbay', key: 'tema' } as const, { id: '', window: 'dark', error: '' } as Tema, { shape: 'tema-1' })
+/** La scheda aperta nella pagina Temi. */
+const temaTab = atom({ plugin: 'workbay', key: 'temaTab' } as const, 'colori' as 'colori' | 'disegno' | 'luce')
 
 const themeOf = (id: string) => THEMES.find(theme => theme.id === id)
 const lookOf = (id: string) => LOOKS.find(look => look.id === id)
@@ -191,30 +194,27 @@ export function registerTemi(on: Parameters<Register>[0]) {
     if ((await read($, view)) !== 'themes') return next(e)
     const { Box, Text, Button } = $.ui.resolve(e)
     const now = await read($, tema)
-    const tab = (window: Tema['window'], label: string) => (
-      <Button
-        key={`window-${window}`} label={label} variant={now.window === window ? 'primary' : 'secondary'}
-        onPress={() => update($, tema, (old): Tema => ({ ...old, window }))}
-      />
-    )
+    const { testa, schede, segmenti, segno, occhiello, piccolo } = pezzi($.ui.resolve(e) as Elements['desktop'], e.surface !== 'terminal')
 
     const card = (id: string, title: string, blurb: string, colors: readonly string[]) => (
-      <Button key={`theme-${id}`} label={`${title}${now.id === id ? ', in uso' : ''}`} plain onPress={() => choose($, id)}>
-        <Box
-          key={`card-${id}`} gap={2} alignItems="center" borderStyle="round"
-          borderColor={now.id === id ? 'success' : undefined}
-          backgroundColor="userMessageBackground" hover={{ backgroundColor: 'userMessageBackgroundHover' }}
-        >
-          <Box flexShrink={0}>
-            {colors.map((color, i) => <Box key={`color-${i}`} width={4.5 / colors.length} height={1.5} backgroundColor={color} />)}
+      <Box key={`cell-${id}`} width="46%" minWidth={24} flexGrow={1} flexShrink={1} flexDirection="column" alignItems="stretch">
+        <Button key={`theme-${id}`} label={`${title}${now.id === id ? ', in uso' : ''}`} plain onPress={() => choose($, id)}>
+          <Box
+            key={`card-${id}`} width="100%" gap={1} alignItems="center" {...RIQUADRO} paddingX={1.1} paddingY={0.45}
+            borderColor={now.id === id ? TONI.info.segno : undefined}
+            backgroundColor={now.id === id ? TONI.info.fondo : 'userMessageBackground'} hover={{ backgroundColor: 'userMessageBackgroundHover' }}
+          >
+            <Box flexShrink={0}>
+              {colors.map((color, i) => <Box key={`color-${i}`} width={3.6 / colors.length} height={1.3} backgroundColor={color} />)}
+            </Box>
+            <Box flexDirection="column" flexGrow={1} flexShrink={1} alignItems="flex-start">
+              <Text size="footnote" weight="semibold">{title}</Text>
+              <Text dimColor size="caption" maxLines={2}>{blurb}</Text>
+            </Box>
+            {now.id === id && segno('fatto', TONI.info.segno)}
           </Box>
-          <Box flexDirection="column" flexGrow={1} flexShrink={1} alignItems="flex-start">
-            <Text weight="semibold">{title}</Text>
-            <Text dimColor size="footnote">{blurb}</Text>
-          </Box>
-          {now.id === id && <Text color="success">✓</Text>}
-        </Box>
-      </Button>
+        </Button>
+      </Box>
     )
 
     const look = lookOf(now.id)
@@ -225,24 +225,32 @@ export function registerTemi(on: Parameters<Register>[0]) {
       ? await drawAlone($, $.ui.resolve(e), { name: nameOf(now.id), accent: accentOf(now.id), whyNot: whyNoGlow(now.id) }, async () => draw($, (await read($, tema)).id))
       : undefined
 
+    const tab = e.surface === 'desktop' ? await read($, temaTab) : 'colori'
+    const plain = LOOKS.filter(look => look.window === now.window && !isAnimated(look))
+    const moving = LOOKS.filter(look => look.window === now.window && isAnimated(look))
     return (
-      <Box flexDirection="column" gap={1}>
-        <Box><Button key="back" label="‹ Workbay" onPress={() => update($, view, (): View => 'home')} /></Box>
-        <Text weight="semibold" size="heading">Temi</Text>
-        <Text dimColor size="footnote">Clicca un tema per vederlo subito. Vale per tutte le sessioni.</Text>
-        <Box gap={1} flexWrap="wrap">
-          {tab('dark', 'Scuri')}
-          {tab('light', 'Chiari')}
-          {now.id !== '' && <Button key="none" label="Togli il tema" onPress={() => choose($, '')} />}
-        </Box>
-        {now.error !== '' && <Text color="error">{now.error}</Text>}
-        {covers && <Box flexDirection="column" borderStyle="round" borderColor="promptBorder">{covers}</Box>}
-        {glow && <Box flexDirection="column" borderStyle="round" borderColor="promptBorder">{glow}</Box>}
-        <Text dimColor weight="medium" size="footnote">Colori di tutta l’app</Text>
-        {LOOKS.filter(look => look.window === now.window && !isAnimated(look)).map(look => card(look.id, look.title, look.blurb, look.swatch))}
-        <Text dimColor weight="medium" size="footnote">Sfondi animati</Text>
-        {LOOKS.filter(look => look.window === now.window && isAnimated(look)).map(look => card(look.id, look.title, look.blurb, look.swatch))}
-        {THEMES.filter(theme => theme.window === now.window).map(theme => card(theme.id, nameOf(theme.id), blurbOf(theme.id), colorsOf(theme)))}
+      <Box flexDirection="column" gap={1.2}>
+        {testa('Temi', () => update($, view, (): View => 'home'))}
+        {e.surface === 'desktop' && schede('tema-tab', [{ id: 'colori', label: 'Colori dell’app' }, { id: 'disegno', label: 'Disegno di sfondo' }, { id: 'luce', label: 'Luce' }] as const, tab, id => update($, temaTab, () => id))}
+        {now.error !== '' && <Text color="error" size="footnote">{now.error}</Text>}
+        {tab === 'disegno' && covers}
+        {tab === 'luce' && glow}
+        {tab === 'colori' && (
+          <Box flexDirection="column" gap={1}>
+            <Text dimColor size="footnote">Clicca un tema per vederlo subito. Vale per tutte le sessioni.</Text>
+            <Box justifyContent="space-between" alignItems="center" gap={1} flexWrap="wrap">
+              {segmenti('window', [['dark', 'Scuri'], ['light', 'Chiari']] as const, now.window, window => update($, tema, (old): Tema => ({ ...old, window })))}
+              {now.id !== '' && piccolo('none', 'Togli il tema', () => choose($, ''))}
+            </Box>
+            {occhiello('Colori di tutta l’app')}
+            <Box gap={0.8} flexWrap="wrap">{plain.map(look => card(look.id, look.title, look.blurb, look.swatch))}</Box>
+            {occhiello('Sfondi animati')}
+            <Box gap={0.8} flexWrap="wrap">
+              {moving.map(look => card(look.id, look.title, look.blurb, look.swatch))}
+              {THEMES.filter(theme => theme.window === now.window).map(theme => card(theme.id, nameOf(theme.id), blurbOf(theme.id), colorsOf(theme)))}
+            </Box>
+          </Box>
+        )}
       </Box>
     )
   })

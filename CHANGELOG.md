@@ -1,5 +1,15 @@
 # Novità
 
+## 0.27.0
+
+Grafica nuova in tutti i pannelli. La mappa della memoria resta com'era.
+
+- Pagina iniziale: Attività in alto, strumenti in tessere uguali che si colorano solo se qualcosa ti aspetta, contesto compatto con i dettagli a richiesta
+- Titolo e ritorno su una riga, schede, interruttori ed elenchi uguali in tutti i pannelli
+- Documenti e In sospeso: comandi a icona, con il nome al passaggio del mouse
+- Temi: una scheda alla volta tra colori, disegno di sfondo e luce
+- Aspetto delle risposte: voci divise in gruppi
+
 ## 0.26.0
 
 Prima versione pubblica.

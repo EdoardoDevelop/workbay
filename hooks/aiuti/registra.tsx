@@ -80,7 +80,12 @@ export function registerAiuti(on: Parameters<Register>[0]) {
     const fill = (text: string) => async () => { await $.prompt.fill({ text, mode: 'insert' }) }
 
     if (isBack) {
-      const line = (name: string, text: string) => text !== '' && <Text size="footnote" wrap="truncate-end"><Text weight="medium">{`${name}: `}</Text><Text dimColor>{text}</Text></Text>
+      const line = (name: string, text: string) => text !== '' && (
+        <Box gap={1}>
+          <Box width={13} flexShrink={0}><Text size="footnote" dimColor>{name}</Text></Box>
+          <Box flexGrow={1} flexShrink={1}><Text size="footnote" color={name === 'Ancora aperto' ? 'warning' : undefined} wrap="truncate-end">{text}</Text></Box>
+        </Box>
+      )
       return (
         <Box flexDirection="column" gap={0.5} borderStyle="round" backgroundColor="userMessageBackground">
           <Box position="relative" justifyContent="space-between" alignItems="center" gap={1}>

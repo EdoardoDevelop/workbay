@@ -23,15 +23,16 @@ const PANE = {
 test('il pannello si disegna e i pulsanti cambiano, su ogni superficie', async $ => {
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
+    const label = async (key: string) => (await ui.find({ key }) as unknown as { props: { label: string } } | undefined)?.props.label
     await remote(ui)
     expect(await ui.find({ type: 'Text', text: /Nessuna connessione/ })).toBeDefined()
-    expect((await ui.find({ key: 'https' }))?.text).toContain('☐')
-    expect((await ui.find({ key: 'trust' }))?.text).toContain('☑')
+    expect(await label('https')).toBe('HTTPS: spento')
+    expect(await label('trust')).toBe('Aggiungi a TrustedHosts: acceso')
     for (const key of ['host', 'port', 'user']) {
       expect((await ui.find({ key }))?.props.submitLabel).toBeUndefined()
     }
     await ui.press({ key: 'https' })
-    expect((await ui.find({ key: 'https' }))?.text).toContain('☑')
+    expect(await label('https')).toBe('HTTPS: acceso')
     expect(await ui.find({ key: 'trust' })).toBeUndefined()
     await ui.press({ key: 'https' })
     await ui.press({ key: 'back' })

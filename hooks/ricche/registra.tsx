@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register, RenderSurface } from 'claude-code'
+import type { Elements, EngineInterface, Register, RenderSurface } from 'claude-code'
 
 import { accendiCapitoli } from '../capitoli/registra'
 import { accendiDocumenti } from '../documenti/registra'
@@ -9,6 +9,7 @@ import { accendiLimiti } from '../limiti/registra'
 import { accendiVersione } from '../versione'
 import { accendiSospesi } from '../sospesi/registra'
 import type { ColorMode, View } from '../../types'
+import { pezzi, RIQUADRO } from '../quieta'
 import { type Contesto, drawPezzo } from '../risposte/disegna'
 import { startSpunte } from '../risposte/spunte'
 import { type Campo, campiOf, dividi, fileOf, type Pezzo, programmaOf } from '../risposte/forma'
@@ -218,7 +219,7 @@ async function runCode($: EngineInterface, code: string, lang: string): Promise<
 export function registerRicche(on: Parameters<Register>[0]) {
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
     if ((await read($, view)) !== 'drawings') return next(e)
-    const { Box, Button, Text } = $.ui.resolve(e)
+    const { Box, Text } = $.ui.resolve(e)
     const [active, form, now, px] = [await read($, isOn), await read($, hasForm), await read($, mode), await read($, size)]
     const hasDocs = await read($, docsOn)
     const opens = await read($, openOn)
@@ -230,82 +231,47 @@ export function registerRicche(on: Parameters<Register>[0]) {
       await update($, size, () => value)
       await $.store.set('drawSize', value)
     }
+    const { testa, levetta, elenco, occhiello, scelta, segmenti, piccolo } = pezzi($.ui.resolve(e) as Elements['desktop'], e.surface !== 'terminal')
+    const gruppo = (key: string, title: string, rows: ReturnType<typeof levetta>[]) => (
+      <Box key={`gruppo-${key}`} flexDirection="column" gap={0.5}>{occhiello(title)}{elenco(key, rows)}</Box>
+    )
     return (
-      <Box flexDirection="column" gap={1}>
-        <Box><Button key="back" label="‹ Workbay" onPress={() => update($, view, (): View => 'home')} /></Box>
-        <Text weight="semibold" size="heading">Aspetto delle risposte</Text>
-        <Text dimColor>Le risposte diventano più facili da leggere e da usare: avvisi colorati, tabelle da copiare, passi da spuntare, schemi e grafici.</Text>
-        <Box flexDirection="column" gap={1} borderStyle="round" backgroundColor="userMessageBackground">
-          <Box><Button
-            key="open-on" label={`${opens ? '☑' : '☐'} Pannello aperto all’inizio di ogni sessione`}
-            onPress={() => accendiAvvio($, !opens)}
-          /></Box>
-          <Box><Button
-            key="limits-on" label={`${hasLimits ? '☑' : '☐'} Limiti del piano nella pagina iniziale`}
-            onPress={() => accendiLimiti($, !hasLimits)}
-          /></Box>
-          <Box><Button
-            key="updates-on" label={`${tellsNew ? '☑' : '☐'} Avviso quando esce una versione nuova`}
-            onPress={() => accendiVersione($, !tellsNew)}
-          /></Box>
-          <Box><Button
-            key="form-on" label={`${form ? '☑' : '☐'} Avvisi, tabelle, scelte e procedure`}
-            onPress={async () => { await update($, hasForm, () => !form); await $.store.set('formOn', !form) }}
-          /></Box>
-          <Box><Button
-            key="draw-on" label={`${active ? '☑' : '☐'} Schemi, grafici e formule`}
-            onPress={async () => { await update($, isOn, () => !active); await $.store.set('drawOn', !active) }}
-          /></Box>
-          <Box><Button
-            key="steps-on" label={`${steps ? '☑' : '☐'} Passaggi di lavoro in parole semplici`}
-            onPress={async () => { await update($, stepsOn, () => !steps); await $.store.set('stepsOn', !steps) }}
-          /></Box>
-          <Box><Button
-            key="helps-on" label={`${tips ? '☑' : '☐'} Suggerimenti, «Chiedi su questo» e «Bentornato»`}
-            onPress={async () => { await update($, helpsOn, () => !tips); await $.store.set('helpsOn', !tips) }}
-          /></Box>
-          <Box><Button
-            key="bar-on" label={`${bar ? '☑' : '☐'} Barra del lavoro in corso e riepilogo finale`}
-            onPress={async () => { await update($, barOn, () => !bar); await $.store.set('barOn', !bar) }}
-          /></Box>
-          <Box><Button
-            key="thread-on" label={`${hasThread ? '☑' : '☐'} Filo della conversazione e «Salva nel filo»`}
-            onPress={() => accendiFilo($, !hasThread)}
-          /></Box>
-          <Box><Button
-            key="pending-on" label={`${hasPending ? '☑' : '☐'} Elenco delle cose in sospeso`}
-            onPress={() => accendiSospesi($, !hasPending)}
-          /></Box>
-          <Box><Button
-            key="docs-on" label={`${hasDocs ? '☑' : '☐'} Elenco dei documenti della conversazione`}
-            onPress={() => accendiDocumenti($, !hasDocs)}
-          /></Box>
-          <Box><Button
-            key="chapters-on" label={`${hasChapters ? '☑' : '☐'} Risposte lunghe a capitoli`}
-            onPress={() => accendiCapitoli($, !hasChapters)}
-          /></Box>
-          <Box gap={1} alignItems="center" flexWrap="wrap">
-            <Text dimColor>Colori</Text>
-            {([['auto', 'Automatici'], ['light', 'Chiari'], ['dark', 'Scuri']] as const).map(([value, label]) => (
-              <Button
-                key={`mode-${value}`} label={label} variant={now === value ? 'primary' : 'secondary'}
-                onPress={async () => { await update($, mode, (): ColorMode => value); await $.store.set('drawMode', value) }}
-              />
-            ))}
-          </Box>
-          <Box gap={1} alignItems="center" flexWrap="wrap">
-            <Text dimColor>Testo</Text>
-            {([[0, 'Normale'], [19, 'Grande'], [23, 'Molto grande']] as const).map(([value, label]) => (
-              <Button key={`size-${value}`} label={label} variant={px === value ? 'primary' : 'secondary'} onPress={() => setSize(value)} />
-            ))}
+      <Box flexDirection="column" gap={1.2}>
+        {testa('Aspetto delle risposte', () => update($, view, (): View => 'home'))}
+        <Text dimColor size="footnote">Le risposte diventano più facili da leggere e da usare: avvisi colorati, tabelle da copiare, passi da spuntare, schemi e grafici.</Text>
+        {gruppo('stile', 'Stile delle risposte', [
+          levetta('form-on', 'Avvisi, tabelle, scelte e procedure', form, async () => { await update($, hasForm, () => !form); await $.store.set('formOn', !form) }),
+          levetta('draw-on', 'Schemi, grafici e formule', active, async () => { await update($, isOn, () => !active); await $.store.set('drawOn', !active) }),
+          levetta('steps-on', 'Passaggi di lavoro in parole semplici', steps, async () => { await update($, stepsOn, () => !steps); await $.store.set('stepsOn', !steps) }),
+          levetta('chapters-on', 'Risposte lunghe a capitoli', hasChapters, () => accendiCapitoli($, !hasChapters)),
+        ])}
+        {gruppo('chat', 'Strumenti nella chat', [
+          levetta('bar-on', 'Barra del lavoro in corso e riepilogo finale', bar, async () => { await update($, barOn, () => !bar); await $.store.set('barOn', !bar) }),
+          levetta('helps-on', 'Suggerimenti, «Chiedi su questo» e «Bentornato»', tips, async () => { await update($, helpsOn, () => !tips); await $.store.set('helpsOn', !tips) }),
+          levetta('thread-on', 'Filo della conversazione e «Salva nel filo»', hasThread, () => accendiFilo($, !hasThread)),
+          levetta('pending-on', 'Elenco delle cose in sospeso', hasPending, () => accendiSospesi($, !hasPending)),
+          levetta('docs-on', 'Elenco dei documenti della conversazione', hasDocs, () => accendiDocumenti($, !hasDocs)),
+        ])}
+        {gruppo('pannello', 'Pannello e avvio', [
+          levetta('open-on', 'Pannello aperto all’inizio di ogni sessione', opens, () => accendiAvvio($, !opens)),
+          levetta('limits-on', 'Limiti del piano nella pagina iniziale', hasLimits, () => accendiLimiti($, !hasLimits)),
+          levetta('updates-on', 'Avviso quando esce una versione nuova', tellsNew, () => accendiVersione($, !tellsNew)),
+        ])}
+        <Box flexDirection="column" gap={0.5}>
+          {occhiello('Schemi e grafici')}
+          <Box flexDirection="column" gap={0.8} {...RIQUADRO}>
+            {scelta('Colori', segmenti('mode', [['auto', 'Automatici'], ['light', 'Chiari'], ['dark', 'Scuri']] as const, now, async value => { await update($, mode, (): ColorMode => value); await $.store.set('drawMode', value) }))}
+            {scelta('Testo', segmenti('size', [[0, 'Normale'], [19, 'Grande'], [23, 'Molto grande']] as const, px as 0 | 19 | 23, setSize))}
+            <Text dimColor size="caption">Automatici segue Windows. Se la chat ha un tema diverso e le scritte si leggono male, scegli Chiari o Scuri.</Text>
           </Box>
         </Box>
-        <Text dimColor size="footnote">Automatici segue Windows. Se la chat ha un tema diverso e le scritte si leggono male, scegli Chiari o Scuri.</Text>
-        <Text dimColor weight="medium" size="footnote">Prova: il testo va nella casella, poi lo modifichi e lo invii</Text>
-        {[...FORMA_ITEMS, ...ITEMS].map(([label, text]) => (
-          <Box key={`row-${label}`}><Button key={`try-${label}`} label={label} onPress={async () => { await $.prompt.fill({ text }) }} /></Box>
-        ))}
-        <Text dimColor size="footnote">Se ne spegni uno, le risposte tornano normali subito; Claude smette di usarlo dalla prossima sessione.</Text>
+        <Box flexDirection="column" gap={0.7}>
+          {occhiello('Prova: il testo va nella casella, poi lo modifichi e lo invii')}
+          <Box gap={0.8} flexWrap="wrap">
+            {[...FORMA_ITEMS, ...ITEMS].map(([label, text]) => piccolo(`try-${label}`, label, () => $.prompt.fill({ text })))}
+          </Box>
+        </Box>
+        <Text dimColor size="caption">Se ne spegni uno, le risposte tornano normali subito; Claude smette di usarlo dalla prossima sessione.</Text>
       </Box>
     )
   })

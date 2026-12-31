@@ -84,18 +84,18 @@ export async function drawVersione($: EngineInterface, elements: Elements['deskt
   return (
     <Box flexDirection="column" gap={0.6} borderStyle="round" backgroundColor="userMessageBackground">
       <Box justifyContent="space-between" alignItems="center" gap={1}>
-        <Text size="footnote" weight="semibold">È uscita la versione {now.latest}</Text>
-        <Text size="caption"><Link href={CHANGES} label="Novità →" /></Text>
+        <Box flexDirection="column" flexShrink={1}>
+          <Text size="footnote" weight="semibold">È uscita la versione {now.latest}</Text>
+          <Text size="caption" dimColor>Ora hai la {now.current}</Text>
+        </Box>
+        <Box gap={1.2} alignItems="center" flexShrink={0}>
+          <Text size="footnote"><Link href={CHANGES} label="Novità →" /></Text>
+          {now.phase !== 'done' && <Button key="release-install" variant="primary" label={now.phase === 'running' ? 'Attendi…' : 'Aggiorna'} onPress={() => install($)} />}
+        </Box>
       </Box>
       {now.phase === 'done' && <Text size="caption">Scaricata. Per usarla scrivi /reload-plugins o apri una nuova sessione.</Text>}
       {now.phase === 'failed' && (
         <Text size="caption" color="warning">Non riuscito. In un terminale: {COMMANDS.join('  poi  ')}</Text>
-      )}
-      {now.phase !== 'done' && (
-        <Box justifyContent="space-between" alignItems="center" gap={1}>
-          <Text size="caption" dimColor>Ora hai la {now.current}</Text>
-          <Button key="release-install" label={now.phase === 'running' ? 'Attendi…' : 'Aggiorna'} onPress={() => install($)} />
-        </Box>
       )}
     </Box>
   )

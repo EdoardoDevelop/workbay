@@ -3,6 +3,7 @@ import { atom, read, update } from 'claude-code'
 import type { ElementConstructor, Elements, EngineInterface, RenderElement, ShaderProps, ThemeSetArgs } from 'claude-code'
 
 import type { AloneScelte } from '../../types'
+import { pezzi, RIQUADRO } from '../quieta'
 
 const KEY = 'alone'
 /** In coda al nome della scena: accendere o spegnere cambia il nome, e l'app ridisegna. */
@@ -109,14 +110,13 @@ export async function overLuce($: EngineInterface, Shader: ElementConstructor<Sh
 
 /** La parte del pannello Temi. `redraw` rimette il tema con le scelte nuove. */
 export async function drawAlone($: EngineInterface, elements: Elements['desktop'], theme: { name: string; accent: string; whyNot: string }, redraw: () => Promise<void>) {
-  const { Box, Text, Button } = elements
+  const { Box, Text } = elements
+  const { levetta, linea, scelta, segmenti, campione } = pezzi(elements, true)
   const now = await read($, glow)
-  const label = 'Mostra una luce che ne segue l’altezza'
   if (theme.whyNot !== '') {
     return (
-      <Box flexDirection="column" gap={0.5}>
+      <Box flexDirection="column" gap={0.5} {...RIQUADRO}>
         <Text weight="medium">Luce attorno al campo di testo</Text>
-        <Text dimColor>☐ {label}</Text>
         <Text dimColor size="footnote">Non disponibile: «{theme.name}» {theme.whyNot}.</Text>
       </Box>
     )
@@ -127,35 +127,27 @@ export async function drawAlone($: EngineInterface, elements: Elements['desktop'
     await $.store.set(KEY, next)
     await redraw()
   }
-  const choice = (key: string, title: string, isPicked: boolean, change: Partial<AloneScelte>) => (
-    <Button key={key} label={title} variant={isPicked ? 'primary' : 'secondary'} onPress={() => set(change)} />
-  )
+  const chosen = COLORI.find(one => one.id === now.colore)
 
   return (
-    <Box flexDirection="column" gap={1}>
-      <Text weight="medium">Luce attorno al campo di testo</Text>
-      <Box><Button key="glow-on" label={`${now.isOn ? '☑' : '☐'} ${label}`} onPress={() => set({ isOn: !now.isOn })} /></Box>
+    <Box flexDirection="column" gap={1} {...RIQUADRO}>
+      {levetta('glow-on', 'Luce attorno al campo di testo', now.isOn, () => set({ isOn: !now.isOn }), false)}
+      {!now.isOn && <Text dimColor size="caption">Una luce che segue l’altezza del campo.</Text>}
+      {now.isOn && linea('glow-line')}
+      {now.isOn && scelta('Dimensione', segmenti('glow-misura', MISURE.map(one => [one.id, one.title] as const), now.misura, misura => set({ misura })))}
+      {now.isOn && scelta('Movimento', segmenti('glow-moto', MOTI.map(one => [one.id, one.title] as const), now.moto, moto => set({ moto })))}
       {now.isOn && (
-        <Box flexDirection="column" gap={1}>
-          <Text dimColor size="footnote">Dimensione</Text>
-          <Box gap={1} flexWrap="wrap">{MISURE.map(one => choice(`glow-misura-${one.id}`, one.title, now.misura === one.id, { misura: one.id }))}</Box>
-          <Text dimColor size="footnote">Movimento</Text>
-          <Box gap={1} flexWrap="wrap">{MOTI.map(one => choice(`glow-moto-${one.id}`, one.title, now.moto === one.id, { moto: one.id }))}</Box>
-          <Text dimColor size="footnote">Colore</Text>
-          <Box gap={1} flexWrap="wrap">
-            {COLORI.map(one => (
-              <Box key={`glow-c-${one.id}`} gap={0.5} alignItems="center">
-                {one.id === 'multicolore'
-                  ? <Box>{ARCO.map(hex => <Box key={hex} width={0.4} height={1.5} backgroundColor={hex} />)}</Box>
-                  : <Box width={1.5} height={1.5} backgroundColor={one.hex || theme.accent} />}
-                {choice(`glow-colore-${one.id}`, one.title, now.colore === one.id, { colore: one.id })}
-              </Box>
-            ))}
+        <Box flexDirection="column" gap={0.4}>
+          <Box justifyContent="space-between" gap={1}>
+            <Text size="footnote" weight="medium">Colore</Text>
+            <Text size="caption" dimColor>{chosen?.title}</Text>
           </Box>
-          <Text dimColor size="footnote">Intensità</Text>
-          <Box gap={1} flexWrap="wrap">{FORZE.map(one => choice(`glow-forza-${one.id}`, one.title, now.forza === one.id, { forza: one.id }))}</Box>
+          <Box gap={0.5} flexWrap="wrap">
+            {COLORI.map(one => campione(`glow-colore-${one.id}`, one.title, one.id === 'multicolore' ? ARCO : [one.hex || theme.accent], now.colore === one.id, () => set({ colore: one.id })))}
+          </Box>
         </Box>
       )}
+      {now.isOn && scelta('Intensità', segmenti('glow-forza', FORZE.map(one => [one.id, one.title] as const), now.forza, forza => set({ forza })))}
     </Box>
   )
 }

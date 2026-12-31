@@ -2,10 +2,10 @@
 import type { Elements, RenderElement } from 'claude-code'
 
 import type { Pc, View } from '../types'
+import { pezzi, TONI } from './quieta'
 
-export type Strumento = { view: View; icon: string; title: string; short: string; status: string; badge?: string; color?: 'success' | 'warning' }
+export type Strumento = { view: View; icon: string; title: string; short: string; status: string; badge?: string; /** In alto, piu' grande delle altre: cio' che si muove o aspetta. */ tone?: 'ok' | 'attesa' }
 
-const COLUMNS = 3
 const GREY = '#8b8d98'
 const BLUE = '#5b8def'
 const LEVEL = { ok: BLUE, warning: '#e09f3e', error: '#e5484d' }
@@ -37,30 +37,48 @@ const graph = (net: { down: number; up: number }[]) => {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="18" viewBox="0 0 600 18" preserveAspectRatio="none"><path d="M0 17.5H600" stroke="${GREY}" stroke-opacity=".3" vector-effect="non-scaling-stroke"/><polygon points="${start},17 ${down.join(' ')} 600,17" fill="${BLUE}" fill-opacity=".18"/><polyline points="${down.join(' ')}" stroke="${BLUE}" ${line}/><polyline points="${points('up').join(' ')}" stroke="${GREY}" ${line}/></svg>`
 }
 
-/** Tre per riga: l'icona, il nome corto e, se c'e' qualcosa da dire, un segno colorato. */
+/** In alto l'attivita'; sotto gli strumenti in tessere uguali, sempre allo stesso posto. Si colora solo chi aspetta. */
 export function drawGriglia(elements: Elements['desktop'], hasSvg: boolean, tools: readonly Strumento[], open: (view: View) => Promise<void>): RenderElement {
   const { Box, Text, Button, Svg } = elements
-  const rows = Array.from({ length: Math.ceil(tools.length / COLUMNS) }, (_, i) => tools.slice(i * COLUMNS, (i + 1) * COLUMNS))
+  const { segno } = pezzi(elements, hasSvg)
+  const [first, ...rest] = tools
+  // Otto stanno in due righe da quattro; con meno strumenti accesi si passa a tre.
+  const columns = rest.length > 6 ? 4 : 3
+  const rows = Array.from({ length: Math.ceil(rest.length / columns) }, (_, i) => rest.slice(i * columns, (i + 1) * columns))
+  const tint = (tool: Strumento) => (tool.tone ? { borderColor: TONI[tool.tone].bordo, backgroundColor: TONI[tool.tone].fondo } : { backgroundColor: 'userMessageBackground' as const })
+  const button = (tool: Strumento, body: RenderElement) => (
+    <Button key={tool.view} label={`${tool.title}: ${tool.status}`} plain onPress={() => open(tool.view)}>{body}</Button>
+  )
+  const width = columns === 4 ? '24%' : '32%'
+  const tile = (tool: Strumento) => (
+    <Box key={`cell-${tool.view}`} width={width} flexGrow={1} flexShrink={1} flexDirection="column" alignItems="stretch">
+      {button(tool, (
+        <Box key={`card-${tool.view}`} width="100%" flexDirection="column" alignItems="center" gap={0.5} borderStyle="round" paddingX={0.4} paddingY={0.75} {...tint(tool)} hover={{ backgroundColor: 'userMessageBackgroundHover' }}>
+          <Box gap={0.6} alignItems="center" justifyContent="center">
+            {hasSvg && <Svg source={tool.icon} alt="" width={22} height={22} />}
+            {tool.tone && <Text size="footnote" weight="semibold" tabular color={TONI[tool.tone].testo}>{tool.badge ?? '●'}</Text>}
+          </Box>
+          <Text size="footnote" weight="medium" wrap="truncate-end">{tool.short}</Text>
+        </Box>
+      ))}
+    </Box>
+  )
   return (
-    <Box flexDirection="column" gap={0.6}>
+    <Box flexDirection="column" gap={0.7}>
+      {first && button(first, (
+        <Box key={`card-${first.view}`} width="100%" alignItems="center" gap={1.2} borderStyle="round" {...tint(first)} hover={{ backgroundColor: 'userMessageBackgroundHover' }}>
+          {hasSvg && <Svg source={first.icon} alt="" width={18} height={18} />}
+          <Box flexGrow={1} flexShrink={1} flexDirection="column">
+            <Text weight="semibold">{first.title}</Text>
+            <Text size="caption" color={first.tone && TONI[first.tone].testo} dimColor={first.tone === undefined}>{first.status}</Text>
+          </Box>
+          {segno('avanti')}
+        </Box>
+      ))}
       {rows.map((row, i) => (
-        <Box key={`grid-${i}`} width="100%" gap={0.6}>
-          {row.map(tool => (
-            <Box key={`cell-${tool.view}`} width="32%" flexGrow={1} flexShrink={1} flexDirection="column" alignItems="stretch">
-              <Button key={tool.view} label={`${tool.title}: ${tool.status}`} plain onPress={() => open(tool.view)}>
-                <Box
-                  key={`card-${tool.view}`} width="100%" flexDirection="column" alignItems="center" gap={0.3}
-                  borderStyle="round" backgroundColor="userMessageBackground" hover={{ backgroundColor: 'userMessageBackgroundHover' }}
-                >
-                  {hasSvg && <Svg source={tool.icon} alt="" width={20} height={20} />}
-                  <Text size="caption" weight="medium" wrap="truncate-end">
-                    {tool.short}{tool.color ? <Text color={tool.color}> {tool.badge ?? '●'}</Text> : ''}
-                  </Text>
-                </Box>
-              </Button>
-            </Box>
-          ))}
-          {row.length < COLUMNS && Array.from({ length: COLUMNS - row.length }, (_, k) => <Box key={`empty-${k}`} width="32%" flexGrow={1} flexShrink={1} />)}
+        <Box key={`grid-${i}`} width="100%" gap={0.7}>
+          {row.map(tile)}
+          {Array.from({ length: columns - row.length }, (_, k) => <Box key={`empty-${k}`} width={width} flexGrow={1} flexShrink={1} />)}
         </Box>
       ))}
     </Box>
@@ -85,7 +103,7 @@ export function drawPc(elements: Elements['desktop'], hasSvg: boolean, now: Pc):
 
   return (
     <Box flexDirection="column" gap={0.6} borderStyle="round" backgroundColor="userMessageBackground">
-      <Text size="footnote" weight="semibold">Questo PC</Text>
+      <Text weight="semibold">Questo PC</Text>
       {now === null || last === undefined ? <Text size="caption" dimColor>Leggo i valori…</Text> : (
         <Box flexDirection="column" gap={0.6}>
           <Box columnGap={1.5} rowGap={0.4} flexWrap="wrap">

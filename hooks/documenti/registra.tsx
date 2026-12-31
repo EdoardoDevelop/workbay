@@ -4,6 +4,7 @@ import { atom, read, update } from 'claude-code'
 import type { Elements, EngineInterface, Register, RenderElement } from 'claude-code'
 
 import type { Documento, DocumentiVista, View } from '../../types'
+import { AZZURRO, GRIGIO, pezzi, TONI } from '../quieta'
 import { cartellaOf, chiaveOf, dividi, isPagina, nomeOf, normale, siApre, trova, type Messaggio } from './regole'
 
 const VISTA: DocumentiVista = { query: '', draft: '', isRead: false, missing: [], error: '' }
@@ -13,13 +14,12 @@ const docsOn = atom({ plugin: 'workbay', key: 'docsOn' } as const, true)
 const PANE = 'workbay'
 const view = atom({ plugin: 'workbay', key: 'view' } as const, 'home' as View, { shape: 'view-1' })
 const SHOWN = 60
+const CODICE = /\.(ps1|psm1|bat|cmd|sh|py|js|mjs|ts|tsx|json|ya?ml|xml|ini|conf|cfg|css|html?|sql|php|go|rs|c|cpp|cs|java)$/i
 let cwd = ''
 
 const ORIGINE: Record<Documento['kind'], string> = {
   consegnato: 'Consegnato da Claude', creato: 'Creato da Claude', allegato: 'Allegato da te', letto: 'Letto da Claude', aggiunto: 'Aggiunto da te',
 }
-const spillo = (isPinned: boolean) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><path d="M5.5 2.2h5M6.3 2.2v4L4.2 8.8h7.6L9.7 6.2v-4M8 8.8v5" fill="${isPinned ? '#5b8def' : 'none'}" stroke="${isPinned ? '#5b8def' : '#8a8f98'}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`
 
 export async function startDocumenti($: EngineInterface, folder: string) {
   cwd = folder
@@ -86,8 +86,10 @@ async function lancia($: EngineInterface, one: Documento, how: 'apri' | 'mostra'
 }
 
 export async function drawDocumenti($: EngineInterface, ui: Elements['desktop']): Promise<RenderElement> {
-  const { Box, Button, Input, Svg, Text } = ui
-  if (!(await read($, docsOn))) return <Text dimColor>L’elenco dei documenti è spento.</Text>
+  const { Box, Input, Text } = ui
+  const { testa, tasto, elenco, occhiello, apri, piccolo, segno } = pezzi(ui, true)
+  const back = () => update($, view, (): View => 'home')
+  if (!(await read($, docsOn))) return <Box flexDirection="column" gap={1.2}>{testa('Documenti', back)}<Text dimColor>L’elenco dei documenti è spento.</Text></Box>
   const [all, now] = [await read($, docs), await read($, docsView)]
   const { fissati, altri, letti } = dividi(all, now.query)
   const set = (change: Partial<DocumentiVista>) => update($, docsView, (old): DocumentiVista => ({ ...old, ...change }))
@@ -96,48 +98,49 @@ export async function drawDocumenti($: EngineInterface, ui: Elements['desktop'])
     const isGone = now.missing.includes(key)
     const place = cartellaOf(one.path)
     return (
-      <Box key={`doc-${key}`} flexDirection="column" paddingY={0.25}>
-        <Box gap={1} alignItems="center">
-          <Button key={`fissa-${key}`} plain label={`${one.isPinned ? 'Togli dall’alto' : 'Fissa in alto'}: ${nomeOf(one.path)}`} onPress={() => cambia($, one, fissa)}>
-            <Svg source={spillo(one.isPinned === true)} alt="" width={16} height={16} />
-          </Button>
-          <Box flexGrow={1} flexShrink={1} flexDirection="column">
-            <Text weight={one.isPinned ? 'medium' : undefined} dimColor={isGone} wrap="truncate-middle">{nomeOf(one.path)}</Text>
-            <Text dimColor size="footnote" wrap="truncate-end">{[isGone ? 'Non c’è più' : ORIGINE[one.kind], place].filter(Boolean).join(' · ')}</Text>
-          </Box>
-          {!isGone && siApre(one.path) && <Button key={`apri-${key}`} plain label="Apri" onPress={() => lancia($, one, 'apri')} />}
-          {!isGone && !isPagina(one.path) && <Button key={`mostra-${key}`} plain dimColor label="Cartella" onPress={() => lancia($, one, 'mostra')} />}
-          {!isGone && <Button key={`usa-${key}`} plain dimColor label="Usa" onPress={async () => { await $.prompt.fill({ text: `«${one.path}» `, mode: 'insert' }) }} />}
-          <Button key={`via-${key}`} plain dimColor label="✕" onPress={() => cambia($, one, (old): Documento => { const { isPinned: _, ...rest } = old; return { ...rest, isHidden: true } })} />
+      <Box key={`doc-${key}`} gap={1} alignItems="center" paddingX={1.2} paddingY={0.45}>
+        <Box flexShrink={0}>{segno(CODICE.test(one.path) ? 'codice' : 'foglio', one.isPinned ? AZZURRO : GRIGIO)}</Box>
+        <Box flexGrow={1} flexShrink={1} flexDirection="column">
+          <Text size="footnote" weight="semibold" dimColor={isGone} wrap="truncate-middle">{nomeOf(one.path)}</Text>
+          <Text dimColor size="caption" wrap="truncate-end">{[isGone ? 'Non c’è più' : ORIGINE[one.kind], place].filter(Boolean).join(' · ')}</Text>
+        </Box>
+        {!isGone && siApre(one.path) && piccolo(`apri-${key}`, 'Apri', () => lancia($, one, 'apri'))}
+        <Box flexShrink={0} alignItems="center">
+          {!isGone && !isPagina(one.path) && tasto(`mostra-${key}`, 'cartella', 'Mostra nella cartella', () => lancia($, one, 'mostra'))}
+          {!isGone && tasto(`usa-${key}`, 'usa', 'Usa in chat', () => $.prompt.fill({ text: `«${one.path}» `, mode: 'insert' }))}
+          {tasto(`fissa-${key}`, 'spillo', one.isPinned ? 'Togli dall’alto' : 'Fissa in alto', () => cambia($, one, fissa), { color: one.isPinned ? AZZURRO : GRIGIO })}
+          {tasto(`via-${key}`, 'via', 'Togli dall’elenco', () => cambia($, one, (old): Documento => { const { isPinned: _, ...rest } = old; return { ...rest, isHidden: true } }))}
         </Box>
       </Box>
     )
   }
   const count = all.filter(one => !one.isHidden).length
   return (
-    <Box flexDirection="column" gap={1}>
-      <Box gap={1} alignItems="center">
-        <Text weight="semibold" size="heading">Documenti</Text>
-        <Text dimColor tabular>{String(count)}</Text>
-      </Box>
+    <Box flexDirection="column" gap={1.2}>
+      {testa('Documenti', back, { count })}
       {count > 8 && <Input key="docs-cerca" placeholder="cerca" value={now.query} onInput={query => { void set({ query }) }} onSubmit={query => { void set({ query }) }} />}
       {now.error !== '' && <Text color="warning" size="footnote">{now.error}</Text>}
       {fissati.length > 0 && (
-        <Box key="docs-fissati" flexDirection="column" borderStyle="round" borderColor="#5b8def" backgroundColor="userMessageBackground">
-          <Text color="#5b8def" weight="medium" size="footnote">Fissati in alto</Text>
-          {fissati.map(riga)}
+        <Box flexDirection="column" gap={0.5}>
+          {occhiello('Fissati in alto', AZZURRO)}
+          {elenco('docs-fissati', fissati.map(riga), TONI.info.bordo)}
         </Box>
       )}
       {count === 0 && <Text dimColor>Qui compaiono i file consegnati o creati da Claude e quelli che alleghi tu.</Text>}
       {count > 0 && now.query !== '' && fissati.length + altri.length + letti.length === 0 && <Text dimColor>Nessun documento con queste parole.</Text>}
-      {altri.length > 0 && <Box key="docs-altri" flexDirection="column">{altri.slice(0, SHOWN).map(riga)}</Box>}
+      {altri.length > 0 && (
+        <Box flexDirection="column" gap={0.5}>
+          {fissati.length > 0 && occhiello('Altri documenti')}
+          {elenco('docs-altri', altri.slice(0, SHOWN).map(riga))}
+        </Box>
+      )}
       {altri.length > SHOWN && <Text dimColor size="footnote">{`… e altri ${altri.length - SHOWN}: cercali per nome`}</Text>}
       {letti.length > 0 && (
-        <Box><Button key="docs-letti" plain dimColor label={`${now.isRead ? 'Nascondi' : 'Mostra'} quelli solo letti da Claude (${letti.length})`} onPress={() => set({ isRead: !now.isRead })} /></Box>
+        <Box>{apri('docs-letti', `${now.isRead ? 'Nascondi' : 'Mostra'} quelli solo letti da Claude (${letti.length})`, now.isRead, () => set({ isRead: !now.isRead }))}</Box>
       )}
-      {now.isRead && letti.length > 0 && <Box key="docs-solo-letti" flexDirection="column">{letti.slice(0, SHOWN).map(riga)}</Box>}
+      {now.isRead && letti.length > 0 && elenco('docs-solo-letti', letti.slice(0, SHOWN).map(riga))}
       <Input key="docs-nuovo" placeholder="aggiungi un percorso" value={now.draft} onInput={draft => { void set({ draft }) }} onSubmit={value => { void aggiungi($, value) }} />
-      <Text dimColor size="footnote">La ✕ toglie la voce dall’elenco, non cancella il file.</Text>
+      <Text dimColor size="caption">La ✕ toglie la voce dall’elenco, non cancella il file.</Text>
     </Box>
   )
 }
@@ -159,7 +162,6 @@ export function registerDocumenti(on: Parameters<Register>[0]) {
     const { Box, Button, Text } = $.ui.resolve(e)
     const back = <Box><Button key="back" label="‹ Workbay" onPress={() => update($, view, (): View => 'home')} /></Box>
     if (e.surface !== 'desktop') return <Box flexDirection="column" gap={1}>{back}<Text dimColor>I documenti si usano nell’app Claude Desktop.</Text></Box>
-    const body = await drawDocumenti($, $.ui.resolve(e))
-    return <Box flexDirection="column" gap={1}>{back}{body}</Box>
+    return drawDocumenti($, $.ui.resolve(e))
   })
 }

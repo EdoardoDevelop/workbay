@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { Child, Elements, EngineInterface, Register } from 'claude-code'
+import type { Child, Elements, EngineInterface, Register, RenderElement } from 'claude-code'
 
 import type { Attivita, Choices, Consiglio, Impara, Link, Look, Luogo, Memo, Pc, Ran, Tema, View } from '../types'
 import { openAttivita, registerAttivita, startAttivita } from './attivita'
@@ -11,6 +11,7 @@ import { ICON } from './logo-forme'
 import { apriGrande } from './mappa/apri'
 import { deveAprirsi, startAvvio } from './avvio'
 import { registerBarra, startBarra } from './barra/registra'
+import { AMBRA, pezzi, RIQUADRO } from './quieta'
 import { drawGriglia, drawPc } from './casa'
 import type { Strumento } from './casa'
 import { aggiornaContesto, drawContesto, registerContesto, startContesto } from './contesto/registra'
@@ -281,20 +282,20 @@ const stopMeter = async ($: EngineInterface) => {
 }
 
 // I disegni sono immagini e non seguono il tema: colori che si leggono su chiaro e scuro.
-const GREY = '#8b8d98'
 const BLUE = '#5b8def'
-const icon = (body: string, color = GREY) =>
+const GREEN = '#3fa66a'
+const icon = (body: string, color = BLUE) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`
-const MEMORY = icon('<circle cx="12" cy="12" r="3"/><circle cx="4.5" cy="5" r="2"/><circle cx="19.5" cy="6" r="2"/><circle cx="6" cy="19.5" r="2"/><circle cx="18.5" cy="18.5" r="2"/><path d="M6 6.5l3.8 3.4M17.8 7.2l-3.3 2.8M7.3 18l2.7-3.7M17 17l-2.7-2.7"/>', BLUE)
-const REMOTE = icon('<rect x="2" y="3.5" width="20" height="13.5" rx="2"/><path d="M8 21h8M12 17v4M7 8l2.5 2.5L7 13M12 13h4"/>', BLUE)
+const MEMORY = icon('<circle cx="12" cy="12" r="3"/><circle cx="4.5" cy="5" r="2"/><circle cx="19.5" cy="6" r="2"/><circle cx="6" cy="19.5" r="2"/><circle cx="18.5" cy="18.5" r="2"/><path d="M6 6.5l3.8 3.4M17.8 7.2l-3.3 2.8M7.3 18l2.7-3.7M17 17l-2.7-2.7"/>')
+const REMOTE = icon('<rect x="2" y="3.5" width="20" height="13.5" rx="2"/><path d="M8 21h8M12 17v4M7 8l2.5 2.5L7 13M12 13h4"/>')
 
-const ACTIVITY = icon('<path d="M2.5 12h4l3-8 5 16 3-8h4"/>', BLUE)
-const COUNCIL = icon('<path d="M4 4h10a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H8l-4 3.5V6"/><path d="M19 9a2 2 0 0 1 2 2v9l-3.5-3H12a2 2 0 0 1-2-1.5"/>', BLUE)
-const DRAWINGS = icon('<rect x="3" y="3" width="7" height="6" rx="1.5"/><rect x="14" y="15" width="7" height="6" rx="1.5"/><path d="M6.5 9v6a3 3 0 0 0 3 3H14"/>', BLUE)
-const THREAD = icon('<path d="M6 5v14"/><circle cx="6" cy="5" r="2"/><circle cx="6" cy="12" r="2"/><circle cx="6" cy="19" r="2"/><path d="M11 5h10M11 12h7M11 19h9"/>', BLUE)
-const DOCUMENTS = icon('<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/>', BLUE)
-const PENDING = icon('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12.2l2.7 2.7L16 9.5"/>', BLUE)
-const THEMES = icon('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.7"/><path d="M3.5 18l5.5-5 4 3.5 3-2.5 4.5 4"/>', BLUE)
+const ACTIVITY = (color: string) => icon('<path d="M2.5 12h4l3-8 5 16 3-8h4"/>', color)
+const COUNCIL = (color: string) => icon('<path d="M4 4h10a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H8l-4 3.5V6"/><path d="M19 9a2 2 0 0 1 2 2v9l-3.5-3H12a2 2 0 0 1-2-1.5"/>', color)
+const DRAWINGS = icon('<rect x="3" y="3" width="7" height="6" rx="1.5"/><rect x="14" y="15" width="7" height="6" rx="1.5"/><path d="M6.5 9v6a3 3 0 0 0 3 3H14"/>')
+const THREAD = icon('<path d="M6 5v14"/><circle cx="6" cy="5" r="2"/><circle cx="6" cy="12" r="2"/><circle cx="6" cy="19" r="2"/><path d="M11 5h10M11 12h7M11 19h9"/>')
+const DOCUMENTS = icon('<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/>')
+const PENDING = (color: string) => icon('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12.2l2.7 2.7L16 9.5"/>', color)
+const THEMES = icon('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.7"/><path d="M3.5 18l5.5-5 4 3.5 3-2.5 4.5 4"/>')
 
 const docsOn = atom({ plugin: 'workbay', key: 'docsOn' } as const, true)
 const pendingOn = atom({ plugin: 'workbay', key: 'pendingOn' } as const, true)
@@ -686,13 +687,16 @@ export const register: Register = on => {
     const learned = await read($, learn)
     const where = await read($, place)
     const set = (change: Partial<Look>) => () => update($, look, (old): Look => ({ ...old, confirm: '', ...change }))
-    const back = (
-      <Box justifyContent="space-between" gap={1}>
-        <Button key="back" label={`‹ ${RACCOLTA_TITLE}`} onPress={() => update($, view, (): View => 'home')} />
-        <Button key="refresh" label="Aggiorna" onPress={() => refresh($)} />
-      </Box>
-    )
-    if (all === null) return <Box flexDirection="column" gap={1}>{back}<Text dimColor>Leggo la memoria…</Text></Box>
+    const { testa, tasto, schede, segmenti, scelta, levetta, elenco, occhiello, piccolo, linea, segno } = pezzi($.ui.resolve(e) as Elements['desktop'], e.surface !== 'terminal')
+    const head = testa('Memoria di Claude', () => update($, view, (): View => 'home'), {
+      right: (
+        <Box alignItems="center" gap={0.5}>
+          {tasto('refresh', 'aggiorna', 'Aggiorna', () => refresh($))}
+          {all !== null && tasto('settings', 'regola', 'Impostazioni', set({ isSettings: !now.isSettings }), { isOn: now.isSettings })}
+        </Box>
+      ),
+    })
+    if (all === null) return <Box flexDirection="column" gap={1.2}>{head}<Text dimColor>Leggo la memoria…</Text></Box>
 
     const { pages, notes, inbox, others } = all
     const wanted = now.query.toLowerCase().split(/\s+/).filter(Boolean)
@@ -718,10 +722,10 @@ export const register: Register = on => {
       const target = findPage(pages, title)
       return (
         <Box gap={1} alignItems="center">
-          {note !== '' && <Text dimColor size="footnote">{note}</Text>}
+          {note !== '' && <Text dimColor size="caption">{note}</Text>}
           {target
-            ? <Button key={key} label={target.title} onPress={set({ selected: target.title, tab: 'pages' })} />
-            : <Text dimColor>{title} (non esiste)</Text>}
+            ? piccolo(key, target.title, set({ selected: target.title, tab: 'pages' }))
+            : <Text dimColor size="footnote">{title} (non esiste)</Text>}
         </Box>
       )
     }
@@ -736,143 +740,137 @@ export const register: Register = on => {
             <Button key={`no-${id}`} label={NO} onPress={set({})} />
           </Box>
         )
-        : <Button key={`archive-${id}`} label="Archivia" dimColor onPress={set({ confirm: id })} />
+        : tasto(`archive-${id}`, 'archivia', 'Archivia', set({ confirm: id }))
 
     const details = page && (
-      <Box borderStyle="round" backgroundColor="userMessageBackground" flexDirection="column" gap={1}>
+      <Box {...RIQUADRO} flexDirection="column" gap={1}>
         <Box justifyContent="space-between" alignItems="center" gap={1} flexWrap="wrap">
-          <Text weight="semibold">{page.title}</Text>
+          <Button key="close-page" plain label="Tutte le pagine" onPress={set({ selected: '' })}>
+            <Box key="close-page-fondo" gap={0.6} alignItems="center" hover={{ backgroundColor: 'userMessageBackgroundHover' }}>
+              {segno('indietro', undefined, 14)}
+              <Text size="footnote" weight="medium" dimColor>Tutte le pagine</Text>
+            </Box>
+          </Button>
           {page.kind === 'page'
             ? archive(`page:${page.title}`, () => archivePage($, page.title))
-            : <Text dimColor size="footnote">sola lettura</Text>}
-          <Button key="close-page" label="Tutte le pagine" onPress={set({ selected: '' })} />
+            : <Text dimColor size="caption">sola lettura</Text>}
         </Box>
-        <Text dimColor={!page.summary}>{page.summary || 'Senza riassunto'}</Text>
-        {page.aliases.length > 0 && <Text dimColor size="footnote">Alias: {page.aliases.join(', ')}</Text>}
-        {page.folder && <Text dimColor size="footnote" wrap="truncate-end">Cartella: …{page.folder}</Text>}
-        {page.links.length > 0 && <Text dimColor weight="medium" size="footnote">Collegata a</Text>}
-        <Box flexDirection={isDesktop ? 'row' : 'column'} flexWrap={isDesktop ? 'wrap' : 'nowrap'} gap={isDesktop ? 1 : 0}>{page.links.map((one, i) => jump(one.to, `${one.relation}${one.isDeduced ? ' (dedotto)' : ''}`, `to-${i}`))}</Box>
-        {backlinks(pages, page).length > 0 && <Text dimColor weight="medium" size="footnote">La citano</Text>}
-        <Box flexDirection={isDesktop ? 'row' : 'column'} flexWrap={isDesktop ? 'wrap' : 'nowrap'} gap={isDesktop ? 1 : 0}>{backlinks(pages, page).map((one, i) => jump(one.from, one.relation, `from-${i}`))}</Box>
-        {page.updated && <Text dimColor size="footnote">Aggiornata: {page.updated}</Text>}
+        <Box flexDirection="column" gap={0.3}>
+          <Text weight="semibold" size="heading">{page.title}</Text>
+          <Text dimColor={!page.summary}>{page.summary || 'Senza riassunto'}</Text>
+          {page.aliases.length > 0 && <Text dimColor size="caption">Alias: {page.aliases.join(', ')}</Text>}
+          {page.folder && <Text dimColor size="caption" wrap="truncate-end">Cartella: …{page.folder}</Text>}
+        </Box>
+        {(page.links.length > 0 || backlinks(pages, page).length > 0) && linea('page-line')}
+        {page.links.length > 0 && occhiello('Collegata a')}
+        {page.links.length > 0 && <Box flexDirection={isDesktop ? 'row' : 'column'} flexWrap={isDesktop ? 'wrap' : 'nowrap'} gap={isDesktop ? 1 : 0}>{page.links.map((one, i) => jump(one.to, `${one.relation}${one.isDeduced ? ' (dedotto)' : ''}`, `to-${i}`))}</Box>}
+        {backlinks(pages, page).length > 0 && occhiello('La citano')}
+        {backlinks(pages, page).length > 0 && <Box flexDirection={isDesktop ? 'row' : 'column'} flexWrap={isDesktop ? 'wrap' : 'nowrap'} gap={isDesktop ? 1 : 0}>{backlinks(pages, page).map((one, i) => jump(one.from, one.relation, `from-${i}`))}</Box>}
+        {page.updated && <Text dimColor size="caption">Aggiornata: {page.updated}</Text>}
       </Box>
     )
+    /** Una riga di testo con la data sopra e un comando a destra. */
+    const riga = (key: string, above: string, text: string, action?: RenderElement) => (
+      <Box key={key} justifyContent="space-between" alignItems="center" gap={1} paddingX={1.5} paddingY={0.6}>
+        <Box flexDirection="column" flexGrow={1} flexShrink={1}>
+          {above !== '' && <Text dimColor size="caption" tabular>{above}</Text>}
+          <Text>{text}</Text>
+        </Box>
+        {action}
+      </Box>
+    )
+    const nota = (note: string, i: number, action?: RenderElement) => {
+      const [, day = '', text = note] = /^(\d{4}-\d{2}-\d{2}): ([\s\S]*)$/.exec(note) ?? []
+      return riga(`note-${i}`, day, text, action)
+    }
 
+    const myNotes = notes.filter(matches).reverse()
+    const otherNotes = others.filter(matches).reverse()
     return (
-      <Box flexDirection="column" gap={1}>
-        <Box justifyContent="space-between" gap={1}>
-          <Button key="back" label={`‹ ${RACCOLTA_TITLE}`} onPress={() => update($, view, (): View => 'home')} />
-          <Box gap={1}>
-            <Button key="refresh" label="Aggiorna" onPress={() => refresh($)} />
-            <Button key="settings" label="Impostazioni" variant={isSettings ? 'primary' : 'secondary'} onPress={set({ isSettings: !isSettings })} />
-          </Box>
-        </Box>
-        <Box justifyContent="space-between" alignItems="center" gap={1} flexWrap="wrap">
-          <Text weight="semibold" size="heading">Memoria di Claude</Text>
-          <Text dimColor size="footnote">{pages.length - natives} pagine · {notes.length} note{others.length > 0 ? ` · ${others.length} note da altre cartelle` : ''}</Text>
-        </Box>
-        {isSettings && <Box flexDirection="column" gap={1}>
-        <Box><Button
-          key="learn-on" label={`${learned.isOn ? '☑' : '☐'} Impara da solo`}
-          onPress={async () => { await $.store.set('learnOn', !learned.isOn); await ricaricaImparate($) }}
-        /></Box>
-        <Box borderStyle="round" backgroundColor="userMessageBackground" flexDirection="column" gap={1}>
-          <Text weight="medium">Cartella della memoria</Text>
-          <Box gap={1} flexWrap="wrap">
-            <Button key="place-claude" label="Di Claude" variant={where.isOn ? 'secondary' : 'primary'} onPress={() => scegli($, false, where.isSaving)} />
-            <Button key="place-mine" label="Specifica" variant={where.isOn ? 'primary' : 'secondary'} onPress={async () => {
+      <Box flexDirection="column" gap={1.2}>
+        {head}
+        {isSettings && (
+          <Box {...RIQUADRO} flexDirection="column" gap={1}>
+            {levetta('learn-on', 'Impara da solo', learned.isOn, async () => { await $.store.set('learnOn', !learned.isOn); await ricaricaImparate($) }, false)}
+            {linea('settings-line')}
+            {scelta('Cartella della memoria', segmenti('place', [['claude', 'Di Claude'], ['mine', 'Specifica']] as const, where.isOn || where.isOpen ? 'mine' : 'claude', async id => {
+              if (id === 'claude') return scegli($, false, where.isSaving)
               if (where.isOpen || where.draft) return scegli($, true, where.isSaving)
               return update($, place, (old): Luogo => ({ ...old, isOpen: true }))
-            }} />
+            }))}
+            {where.isOpen && <Input
+              key="place-path" placeholder="percorso della cartella specifica" value={where.draft}
+              onInput={value => { void update($, place, (old): Luogo => ({ ...old, draft: value, error: '' })) }}
+              onSubmit={async value => {
+                await update($, place, (old): Luogo => ({ ...old, draft: value }))
+                await scegli($, true, where.isSaving)
+              }}
+            />}
+            {where.error !== '' && <Text color="error" size="footnote">{where.error}</Text>}
+            {where.isOn && scelta('Le cose nuove vanno', segmenti('save', [['here', 'In questa cartella'], ['claude', 'In quella di Claude']] as const, where.isSaving ? 'here' : 'claude', id => scegli($, true, id === 'here')))}
+            <Text dimColor size="caption">{!where.isOn
+              ? 'Legge e salva nella cartella claude-memoria del tuo utente.'
+              : where.isSaving
+                ? 'Legge e salva solo in questa cartella. Se la scrive anche un altro programma nello stesso momento, una riga può andare persa.'
+                : 'Legge tutte e due le cartelle; quella specifica non viene mai modificata.'} Vale per tutte le sessioni.</Text>
           </Box>
-          {where.isOpen && <Input
-            key="place-path" placeholder="percorso della cartella specifica" value={where.draft}
-            onInput={value => { void update($, place, (old): Luogo => ({ ...old, draft: value, error: '' })) }}
-            onSubmit={async value => {
-              await update($, place, (old): Luogo => ({ ...old, draft: value }))
-              await scegli($, true, where.isSaving)
-            }}
-          />}
-          {where.error !== '' && <Text color="error">{where.error}</Text>}
-          {where.isOn && (
-            <Box gap={1} alignItems="center" flexWrap="wrap">
-              <Text dimColor>Le cose nuove vanno</Text>
-              <Button key="save-here" label="In questa cartella" variant={where.isSaving ? 'primary' : 'secondary'} onPress={() => scegli($, true, true)} />
-              <Button key="save-claude" label="In quella di Claude" variant={where.isSaving ? 'secondary' : 'primary'} onPress={() => scegli($, true, false)} />
-            </Box>
-          )}
-          <Text dimColor size="footnote">{!where.isOn
-            ? 'Legge e salva nella cartella claude-memoria del tuo utente.'
-            : where.isSaving
-              ? 'Legge e salva solo in questa cartella. Se la scrive anche un altro programma nello stesso momento, una riga può andare persa.'
-              : 'Legge tutte e due le cartelle; quella specifica non viene mai modificata.'} Vale per tutte le sessioni.</Text>
-        </Box>
-        </Box>}
-        {pages.length > 0 && (
-          <Box><Button key="map-big" label="Apri la mappa" variant="primary" onPress={async () => {
-            const why = await apriGrande($, all).catch(err => (err instanceof Error ? err.message : String(err)))
-            $.ui.toast(why === '' ? 'Apro la mappa in una finestra sua' : `Mappa non aperta: ${why}`)
-          }} /></Box>
         )}
-        <Box gap={1} flexWrap="wrap">
-          <Button key="tab-pages" label={`Pagine (${pages.length})`} variant={now.tab === 'pages' ? 'primary' : 'secondary'} onPress={set({ tab: 'pages', selected: '' })} />
-          <Button key="tab-notes" label={`Note (${notes.length + others.length})`} variant={now.tab === 'notes' ? 'primary' : 'secondary'} onPress={set({ tab: 'notes' })} />
-          <Button key="tab-learned" label={`Imparato (${learned.list.length})`} variant={now.tab === 'learned' ? 'primary' : 'secondary'} onPress={set({ tab: 'learned' })} />
-          <Button key="tab-check" label={`Controllo (${problems.length})`} variant={now.tab === 'check' ? 'primary' : 'secondary'} onPress={set({ tab: 'check' })} />
+        <Box justifyContent="space-between" alignItems="center" gap={1} flexWrap="wrap">
+          <Text dimColor size="footnote">{pages.length - natives} pagine · {notes.length} note{others.length > 0 ? ` · ${others.length} note da altre cartelle` : ''}</Text>
+          {pages.length > 0 && (
+            <Button key="map-big" label="Apri la mappa" variant="primary" onPress={async () => {
+              const why = await apriGrande($, all).catch(err => (err instanceof Error ? err.message : String(err)))
+              $.ui.toast(why === '' ? 'Apro la mappa in una finestra sua' : `Mappa non aperta: ${why}`)
+            }} />
+          )}
         </Box>
+        {schede('tab', [
+          { id: 'pages', label: 'Pagine', count: pages.length }, { id: 'notes', label: 'Note', count: notes.length + others.length },
+          { id: 'learned', label: 'Imparato', count: learned.list.length }, { id: 'check', label: 'Controllo', count: problems.length },
+        ] as const, now.tab, id => set(id === 'pages' ? { tab: id, selected: '' } : { tab: id })())}
         {(now.tab === 'notes' || (now.tab === 'pages' && !page && pages.length > 0)) && searchBox}
 
         {now.tab === 'pages' && pages.length === 0 && (
-          <Box borderStyle="round" backgroundColor="userMessageBackground" flexDirection="column" gap={1}>
+          <Box {...RIQUADRO} flexDirection="column" gap={0.5}>
             <Text weight="semibold">La memoria è vuota</Text>
-            <Text dimColor>Chiedi a Claude, per esempio: «ricorda nella memoria condivisa che il cliente Rossi usa Proxmox».</Text>
+            <Text dimColor size="footnote">Chiedi a Claude, per esempio: «ricorda nella memoria condivisa che il cliente Rossi usa Proxmox».</Text>
           </Box>
         )}
         {now.tab === 'pages' && page && details}
-        {now.tab === 'pages' && !page && (
-          <Box flexDirection="column">
-            {found.slice(0, MAX_LIST).map((one, i) => (
-              <Box key={`row-${i}`} gap={1} alignItems="center">
-                <Box flexShrink={0}><Button key={`page-${i}`} label={one.title} onPress={set({ selected: one.title })} /></Box>
-                <Box flexShrink={1} minWidth={0}><Text dimColor size="footnote" wrap="truncate-end">{one.summary}</Text></Box>
+        {now.tab === 'pages' && !page && found.length > 0 && elenco('pages', found.slice(0, MAX_LIST).map((one, i) => (
+          <Button key={`page-${i}`} plain label={one.title} onPress={set({ selected: one.title })}>
+            <Box key={`page-${i}-fondo`} width="100%" gap={1} alignItems="center" paddingX={1.5} paddingY={0.5} hover={{ backgroundColor: 'userMessageBackgroundHover' }}>
+              <Box flexDirection="column" flexGrow={1} flexShrink={1}>
+                <Text weight="semibold" wrap="truncate-end">{one.title}</Text>
+                {one.summary !== '' && <Text dimColor size="footnote" wrap="truncate-end">{one.summary}</Text>}
               </Box>
-            ))}
-          </Box>
-        )}
+              {segno('avanti')}
+            </Box>
+          </Button>
+        )))}
         {now.tab === 'pages' && !page && pages.length > 0 && found.length === 0 && <Text dimColor>Nessuna pagina trovata.</Text>}
         {now.tab === 'pages' && !page && found.length > MAX_LIST && <Text dimColor size="footnote">Altre {found.length - MAX_LIST}: cercale per nome.</Text>}
 
-        {now.tab === 'notes' && notes.length + others.length === 0 && <Text dimColor>Nessuna nota. Claude le legge all’inizio di ogni sessione.</Text>}
-        {now.tab === 'notes' && notes.filter(matches).reverse().map(note => (
-          <Box borderStyle="round" backgroundColor="userMessageBackground" justifyContent="space-between" alignItems="center" gap={1}>
-            <Box flexShrink={1}><Text>{note}</Text></Box>
-            {archive(`note:${note}`, () => archiveNote($, note))}
-          </Box>
-        ))}
-
-        {now.tab === 'notes' && others.some(matches) && <Text dimColor size="footnote">Da altre cartelle, in sola lettura</Text>}
-        {now.tab === 'notes' && others.filter(matches).reverse().map(note => (
-          <Box borderStyle="round" backgroundColor="userMessageBackground"><Text>{note}</Text></Box>
-        ))}
+        {now.tab === 'notes' && notes.length + others.length === 0 && <Text dimColor size="footnote">Nessuna nota. Claude le legge all’inizio di ogni sessione.</Text>}
+        {now.tab === 'notes' && myNotes.length > 0 && elenco('notes', myNotes.map((note, i) => nota(note, i, archive(`note:${note}`, () => archiveNote($, note)))))}
+        {now.tab === 'notes' && otherNotes.length > 0 && occhiello('Da altre cartelle, in sola lettura')}
+        {now.tab === 'notes' && otherNotes.length > 0 && elenco('other-notes', otherNotes.map((note, i) => nota(note, i)))}
 
         {now.tab === 'learned' && (
-          <Text dimColor size="footnote">Dopo una risposta un modello leggero salva qui, senza chiedere, le tue regole e i fatti che restano veri. Annulla toglie la voce dalla memoria e la tiene in archivio.</Text>
+          <Text dimColor size="caption">Dopo una risposta un modello leggero salva qui, senza chiedere, le tue regole e i fatti che restano veri. Annulla toglie la voce dalla memoria e la tiene in archivio.</Text>
         )}
-        {now.tab === 'learned' && learned.list.length === 0 && <Text dimColor>Ancora niente.</Text>}
-        {now.tab === 'learned' && learned.list.slice(0, 50).map(one => (
-          <Box key={`learned-${one.id}`} borderStyle="round" backgroundColor="userMessageBackground" justifyContent="space-between" alignItems="center" gap={1}>
-            <Box flexDirection="column" flexShrink={1}>
-              <Text dimColor size="footnote">{`${new Date(one.at).toISOString().slice(0, 10).split('-').reverse().join('/')} · ${one.kind === 'rule' ? 'Regola' : one.kind === 'fact' ? one.page : 'Nota superata, archiviata'}`}</Text>
-              <Text>{senzaData(one.text)}</Text>
-            </Box>
-            <Button key={`undo-${one.id}`} label="Annulla" dimColor onPress={async () => { await annulla($, one.id); await refresh($) }} />
-          </Box>
-        ))}
+        {now.tab === 'learned' && learned.list.length === 0 && <Text dimColor size="footnote">Ancora niente.</Text>}
+        {now.tab === 'learned' && learned.list.length > 0 && elenco('learned', learned.list.slice(0, 50).map(one => riga(
+          `learned-${one.id}`,
+          `${new Date(one.at).toISOString().slice(0, 10).split('-').reverse().join('/')} · ${one.kind === 'rule' ? 'Regola' : one.kind === 'fact' ? one.page : 'Nota superata, archiviata'}`,
+          senzaData(one.text),
+          <Button key={`undo-${one.id}`} label="Annulla" plain dimColor onPress={async () => { await annulla($, one.id); await refresh($) }} />,
+        )))}
 
-        {now.tab === 'check' && problems.length === 0 && <Text color="success">Tutto in ordine</Text>}
-        {now.tab === 'check' && problems.slice(0, 40).map(one => <Text>• {one}</Text>)}
+        {now.tab === 'check' && problems.length === 0 && <Text color="success" size="footnote">✓ Tutto in ordine</Text>}
+        {now.tab === 'check' && problems.length > 0 && elenco('problems', problems.slice(0, 40).map((one, i) => <Box key={`problem-${i}`} paddingX={1.5} paddingY={0.5}><Text size="footnote">{one}</Text></Box>))}
         {now.tab === 'check' && inbox.length > 0 && (
-          <Text dimColor size="footnote">Per far imparare i file scrivi a Claude: «leggi i file da leggere della memoria».</Text>
+          <Text dimColor size="caption">Per far imparare i file scrivi a Claude: «leggi i file da leggere della memoria».</Text>
         )}
       </Box>
     )
@@ -950,24 +948,24 @@ export const register: Register = on => {
     const themed = nameOf((await read($, tema)).id)
     const tools: Strumento[] = [
       {
-        view: 'activity', icon: ACTIVITY, title: 'Attività', short: 'Attività',
+        view: 'activity', icon: ACTIVITY(doing.isBusy ? GREEN : BLUE), title: 'Attività', short: 'Attività',
         ...(doing.isBusy
-          ? { status: 'Claude sta lavorando', color: 'success' }
+          ? { status: 'Claude sta lavorando', tone: 'ok' }
           : { status: doing.files.length > 0 ? `File cambiati: ${doing.files.length}` : 'Passi, file cambiati e limiti' }),
       },
       ...(hasThread ? [{ view: 'thread' as const, icon: THREAD, title: 'Filo della conversazione', short: 'Filo', status: 'Le tue domande e i punti salvati' }] : []),
       ...(hasPending ? [{
-        view: 'pending' as const, icon: PENDING, title: 'In sospeso', short: 'In sospeso', ...(waiting > 0 && { badge: String(waiting) }),
-        ...(waiting > 0 ? { status: waiting === 1 ? 'Una cosa aspetta te' : `${waiting} cose aspettano te`, color: 'warning' as const } : { status: 'Niente aspetta te' }),
+        view: 'pending' as const, icon: PENDING(waiting > 0 ? AMBRA : BLUE), title: 'In sospeso', short: 'In sospeso', ...(waiting > 0 && { badge: String(waiting) }),
+        ...(waiting > 0 ? { status: waiting === 1 ? 'Una cosa aspetta te' : `${waiting} cose aspettano te`, tone: 'attesa' as const } : { status: 'Niente aspetta te' }),
       }] : []),
       ...(papers ? [{
         view: 'documents' as const, icon: DOCUMENTS, title: 'Documenti', short: 'Documenti',
         status: papers.all === 0 ? 'I file di questa conversazione' : `${papers.all === 1 ? 'Un documento' : `${papers.all} documenti`}${papers.pinned > 0 ? ` · fissati in alto: ${papers.pinned}` : ''}`,
       }] : []),
       {
-        view: 'council', icon: COUNCIL, title: 'Consiglio', short: 'Consiglio',
+        view: 'council', icon: COUNCIL(isAsking ? AMBRA : BLUE), title: 'Consiglio', short: 'Consiglio',
         ...(isAsking
-          ? { status: 'Risposte in arrivo', color: 'warning' }
+          ? { status: 'Risposte in arrivo', tone: 'attesa' }
           : { status: 'Lo stesso parere da più AI' }),
       },
       {
@@ -976,9 +974,9 @@ export const register: Register = on => {
         title: TITLE,
         short: 'PC remoto',
         ...(phase === 'connected'
-          ? { status: `Collegato a ${host}`, color: 'success' }
+          ? { status: `Collegato a ${host}`, tone: 'ok' }
           : phase === 'connecting'
-            ? { status: `Collegamento a ${host}`, color: 'warning' }
+            ? { status: `Collegamento a ${host}`, tone: 'attesa' }
             : { status: 'Collega un PC Windows o Linux' }),
       },
       { view: 'memory', icon: MEMORY, title: 'Memoria di Claude', short: 'Memoria', status: 'Mappa, pagine, note e controllo' },
@@ -1020,31 +1018,20 @@ export const register: Register = on => {
     }
     const go = () => void connect($)
 
-    const head = (
-      <Box flexDirection="column" gap={1}>
-        <Box>
-          <Button key="back" label={`‹ ${RACCOLTA_TITLE}`} onPress={() => update($, view, (): View => 'home')} />
-        </Box>
-        <Box justifyContent="space-between" alignItems="center" gap={1} flexWrap="wrap">
-          <Text weight="semibold" size="heading">{TITLE}</Text>
-          {now.phase === 'idle' && <Text dimColor size="footnote">○ Nessuna connessione</Text>}
-          {now.phase === 'connecting' && <Text color="warning" size="footnote">● In collegamento</Text>}
-          {now.phase === 'connected' && <Text color="success" size="footnote">● Collegato</Text>}
-        </Box>
-      </Box>
-    )
+    const { testa, pillola, elenco, occhiello, segno, segmenti, levetta, linea } = pezzi($.ui.resolve(e) as Elements['desktop'], e.surface !== 'terminal')
+    const head = testa(TITLE, () => update($, view, (): View => 'home'), {
+      right: now.phase === 'idle' ? pillola('Nessuna connessione') : now.phase === 'connecting' ? pillola('In collegamento', 'attesa', true) : pillola('Collegato', 'ok', true),
+    })
 
     if (now.phase !== 'idle') {
       return (
-        <Box flexDirection="column" gap={1}>
+        <Box flexDirection="column" gap={1.2}>
           {head}
-          <Box
-            justifyContent="space-between" alignItems="center" gap={1} flexWrap="wrap"
-            borderStyle="round" backgroundColor="userMessageBackground"
-          >
-            <Box flexDirection="column" flexShrink={1}>
+          <Box justifyContent="space-between" alignItems="center" gap={1} {...RIQUADRO}>
+            {segno('schermo', now.phase === 'connected' ? GREEN : AMBRA)}
+            <Box flexDirection="column" flexGrow={1} flexShrink={1}>
               <Text weight="semibold">{now.host}</Text>
-              <Text dimColor size="footnote">
+              <Text dimColor size="caption">
                 {now.phase === 'connected' ? `${now.isSsh ? `SSH · ${now.system || 'Linux'}` : 'WinRM · Windows'}. I comandi di Claude chiedono la tua conferma` : now.isSsh ? 'Rispondi alla finestra che si apre' : 'Rispondi alle finestre di Windows'}
               </Text>
             </Box>
@@ -1055,19 +1042,19 @@ export const register: Register = on => {
             />
           </Box>
           {now.phase === 'connected' && log.length === 0 && (
-            <Text dimColor>Ora puoi chiedere a Claude, per esempio: «controlla lo spazio su {now.host}».</Text>
+            <Text dimColor size="footnote">Ora puoi chiedere a Claude, per esempio: «controlla lo spazio su {now.host}».</Text>
           )}
           {log.length > 0 && (
             <Box flexDirection="column" gap={0.5}>
-              <Text dimColor weight="medium" size="footnote">Ultimi comandi</Text>
-              {log.map(one => (
-                <Box gap={1}>
-                  <Text color={one.outcome === 'ok' ? 'success' : one.outcome === 'failed' ? 'error' : 'warning'}>
+              {occhiello('Ultimi comandi')}
+              {elenco('log', log.map((one, i) => (
+                <Box key={`log-${i}`} gap={1} paddingX={1.5} paddingY={0.5}>
+                  <Text size="footnote" color={one.outcome === 'ok' ? 'success' : one.outcome === 'failed' ? 'error' : 'warning'}>
                     {one.outcome === 'running' ? '…' : one.outcome === 'ok' ? '✓' : '✗'}
                   </Text>
-                  <Text mono size="footnote" wrap="truncate-end">{one.command}</Text>
+                  <Box flexShrink={1}><Text mono size="footnote" wrap="truncate-end">{one.command}</Text></Box>
                 </Box>
-              ))}
+              )))}
             </Box>
           )}
         </Box>
@@ -1075,16 +1062,13 @@ export const register: Register = on => {
     }
 
     return (
-      <Box flexDirection="column" gap={1}>
+      <Box flexDirection="column" gap={1.2}>
         {head}
         <Box flexDirection="column" gap={1} borderStyle="round" backgroundColor="userMessageBackground">
-          <Box gap={1} flexWrap="wrap">
-            <Button key="kind-windows" label={`${chosen.ssh ? '○' : '●'} Windows (WinRM)`} onPress={() => update($, choices, (old): Choices => ({ ...old, ssh: false }))} />
-            <Button key="kind-linux" label={`${chosen.ssh ? '●' : '○'} Linux (SSH)`} onPress={() => update($, choices, (old): Choices => ({ ...old, ssh: true }))} />
-          </Box>
+          <Box>{segmenti('kind', [['windows', 'Windows (WinRM)'], ['linux', 'Linux (SSH)']] as const, chosen.ssh ? 'linux' : 'windows', id => update($, choices, (old): Choices => ({ ...old, ssh: id === 'linux' })))}</Box>
           {/* Senza submitLabel: l’app disegnerebbe un pulsante accanto a ogni campo. */}
           <Box gap={1} alignItems="center">
-            <Box width={10} flexShrink={0}><Text dimColor>Indirizzo</Text></Box>
+            <Box width={10} flexShrink={0}><Text size="footnote" dimColor>Indirizzo</Text></Box>
             <Input
               key="host" placeholder="nome o IP del PC" value={draft.host} autoFocus
               onInput={value => { draft.host = value }}
@@ -1092,7 +1076,7 @@ export const register: Register = on => {
             />
           </Box>
           <Box gap={1} alignItems="center">
-            <Box width={10} flexShrink={0}><Text dimColor>Utente</Text></Box>
+            <Box width={10} flexShrink={0}><Text size="footnote" dimColor>Utente</Text></Box>
             <Input
               key="user" placeholder={chosen.ssh ? 'root' : 'PC\\utente'} value={draft.user}
               onInput={value => { draft.user = value }}
@@ -1100,19 +1084,16 @@ export const register: Register = on => {
             />
           </Box>
           <Box gap={1} alignItems="center">
-            <Box width={10} flexShrink={0}><Text dimColor>Porta</Text></Box>
+            <Box width={10} flexShrink={0}><Text size="footnote" dimColor>Porta</Text></Box>
             <Input
               key="port" placeholder={`${chosen.ssh ? 22 : chosen.https ? 5986 : 5985} se vuota`} value={draft.port}
               onInput={value => { draft.port = value }}
               onSubmit={value => { draft.port = value; go() }}
             />
           </Box>
-          {!chosen.ssh && <Box gap={1} flexWrap="wrap">
-            <Button key="https" label={`${chosen.https ? '☑' : '☐'} HTTPS`} onPress={flip('https')} />
-            {!chosen.https && (
-              <Button key="trust" label={`${chosen.trust ? '☑' : '☐'} Aggiungi a TrustedHosts`} onPress={flip('trust')} />
-            )}
-          </Box>}
+          {!chosen.ssh && linea('remote-line')}
+          {!chosen.ssh && levetta('https', 'HTTPS', chosen.https, flip('https'), false)}
+          {!chosen.ssh && !chosen.https && levetta('trust', 'Aggiungi a TrustedHosts', chosen.trust, flip('trust'), false)}
         </Box>
         {now.error !== '' && (
           <Box borderStyle="round" borderColor="error"><Text color="error">{now.error}</Text></Box>
@@ -1121,19 +1102,19 @@ export const register: Register = on => {
           <Button key="connect" label="Avvia connessione" variant="primary" onPress={go} />
           <Button key="guide" label={chosen.guide ? 'Nascondi la guida' : 'Mostra la guida'} onPress={flip('guide')} />
         </Box>
-        <Text dimColor size="footnote">{chosen.ssh ? 'La password la chiede una finestra a parte dopo che hai avviato la connessione, e non viene salvata. Se hai una chiave SSH in questo PC si usa quella.' : 'La password la chiede Windows dopo che hai avviato la connessione.'}</Text>
+        <Text dimColor size="caption">{chosen.ssh ? 'La password la chiede una finestra a parte dopo che hai avviato la connessione, e non viene salvata. Se hai una chiave SSH in questo PC si usa quella.' : 'La password la chiede Windows dopo che hai avviato la connessione.'}</Text>
         {chosen.guide && chosen.ssh && (
           <Box flexDirection="column" gap={1}>
-            <Text>1. Sul server deve essere attivo SSH. Su Debian e Ubuntu: sudo apt install openssh-server.</Text>
-            <Text>2. La prima volta una finestra mostra l’impronta del server: confrontala con quella vera, se puoi. Sul server si legge con ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub.</Text>
-            <Text>3. Molti server non accettano root con la password: usa un utente normale. I comandi con sudo funzionano solo se quell’utente può usarlo senza password.</Text>
+            <Text size="footnote">1. Sul server deve essere attivo SSH. Su Debian e Ubuntu: sudo apt install openssh-server.</Text>
+            <Text size="footnote">2. La prima volta una finestra mostra l’impronta del server: confrontala con quella vera, se puoi. Sul server si legge con ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub.</Text>
+            <Text size="footnote">3. Molti server non accettano root con la password: usa un utente normale. I comandi con sudo funzionano solo se quell’utente può usarlo senza password.</Text>
           </Box>
         )}
         {chosen.guide && !chosen.ssh && (
           <Box flexDirection="column" gap={1}>
-            <Text>1. Sul PC da controllare apri PowerShell come amministratore ed esegui Enable-PSRemoting. L’utente deve avere una password ed essere amministratore di quel PC.</Text>
-            <Text>2. «Aggiungi a TrustedHosts» serve se i PC non sono nello stesso dominio: la prima volta Windows chiede i permessi di amministratore su questo PC. Nello stesso dominio puoi toglierlo.</Text>
-            <Text>3. TrustedHosts fa accettare quel PC senza verificarne l’identità, e resta anche dopo la disconnessione. Usalo solo su una rete fidata.</Text>
+            <Text size="footnote">1. Sul PC da controllare apri PowerShell come amministratore ed esegui Enable-PSRemoting. L’utente deve avere una password ed essere amministratore di quel PC.</Text>
+            <Text size="footnote">2. «Aggiungi a TrustedHosts» serve se i PC non sono nello stesso dominio: la prima volta Windows chiede i permessi di amministratore su questo PC. Nello stesso dominio puoi toglierlo.</Text>
+            <Text size="footnote">3. TrustedHosts fa accettare quel PC senza verificarne l’identità, e resta anche dopo la disconnessione. Usalo solo su una rete fidata.</Text>
           </Box>
         )}
       </Box>

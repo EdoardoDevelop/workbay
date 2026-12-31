@@ -3,6 +3,7 @@ import { atom, read, update } from 'claude-code'
 import type { Elements, EngineInterface, Register, RenderElement } from 'claude-code'
 
 import type { Contesto, ContestoVista } from '../../types'
+import { pezzi } from '../quieta'
 import { daQuanto, migliaia, riduci } from './dati'
 
 const PANE = 'workbay'
@@ -74,12 +75,13 @@ export function registerContesto(on: Parameters<Register>[0]) {
 /** Il riquadro della pagina iniziale. */
 export async function drawContesto($: EngineInterface, elements: Elements['desktop']) {
   const { Box, Text, Button } = elements
+  const { apri, piccolo } = pezzi(elements, true)
   const now = await read($, ctx)
   const { open, isBusy, note, compactedAt } = await read($, ctxView)
   if (!now) {
     return (
       <Box justifyContent="space-between" alignItems="center" borderStyle="round" backgroundColor="userMessageBackground">
-        <Text size="footnote" weight="semibold">Contesto</Text>
+        <Text weight="semibold">Contesto</Text>
         <Button key="ctx-read" label="Leggi" onPress={() => aggiornaContesto($)} />
       </Box>
     )
@@ -101,16 +103,9 @@ export async function drawContesto($: EngineInterface, elements: Elements['deskt
   const toggle = (id: ContestoVista['open'], label: string) => (
     <Button
       key={`ctx-${id}`} label={label} plain
-      onPress={() => update($, ctxView, (old): ContestoVista => ({ ...old, open: old.open === id ? '' : id }))}
+      onPress={() => update($, ctxView, (old): ContestoVista => ({ ...old, open: old.open === id ? 'all' : id }))}
     >
       <Text size="caption" weight="medium">{open === id ? '▾' : '▸'} {label}</Text>
-    </Button>
-  )
-  const small = (key: string, label: string, onPress: () => Promise<void>) => (
-    <Button key={key} label={label} plain onPress={onPress}>
-      <Box key={`${key}-box`} borderStyle="round" paddingX={1} paddingY={0} hover={{ backgroundColor: 'userMessageBackgroundHover' }}>
-        <Text size="caption">{label}</Text>
-      </Box>
     </Button>
   )
   const group = (id: 'talk' | 'servers' | 'skills' | 'later', label: string, body: RenderElement[]) =>
@@ -121,38 +116,44 @@ export async function drawContesto($: EngineInterface, elements: Elements['deskt
       </Box>
     )
 
+  const isOpen = open !== ''
   return (
     <Box flexDirection="column" gap={0.7} borderStyle="round" backgroundColor="userMessageBackground">
       <Box justifyContent="space-between" alignItems="center" gap={1}>
-        <Text size="footnote" weight="semibold">Contesto <Text color={isTight ? 'warning' : undefined}>{now.percent}%</Text></Text>
+        <Text weight="semibold">Contesto <Text size="footnote" color={isTight ? 'warning' : '#5b8def'}>{now.percent}%</Text></Text>
         <Text size="caption" tabular dimColor>{now.isExact ? '' : '≈ '}{migliaia(now.total)} / {migliaia(now.max)}</Text>
       </Box>
-      <Box width="100%" height={0.4} backgroundColor="promptBorder">
-        {used.map(row => <Box key={`bar-${row.id}`} width={`${Math.max(0, Math.round(share(row.tokens)))}%`} height={0.4} backgroundColor={row.hex} />)}
-      </Box>
-      <Box flexDirection="column" gap={0.3}>
-        {used.map(row => line(row, `row-${row.id}`, row.hex))}
-        {rest.map(row => line(row, `row-${row.id}`, row.hex))}
-      </Box>
-      <Box flexDirection="column" gap={0.3}>
-        {group('talk', 'Che cosa riempie i messaggi', [
-          ...now.talk.map(row => line(row, `talk-${row.name}`)),
-          ...(now.tools.length > 0 ? [<Text key="tools-title" size="caption" dimColor weight="medium">Per strumento</Text>] : []),
-          ...now.tools.map(row => line(row, `tool-${row.name}`)),
-        ])}
-        {group('servers', 'Strumenti MCP caricati', now.servers.map(row => line({ ...row, name: `${row.name} (${row.count})` }, `server-${row.name}`)))}
-        {group('skills', 'Skill', now.skills.map(row => line(row, `skill-${row.name}`)))}
-        {group('later', 'A richiesta, fuori dal conto', later.map(row => line(row, `later-${row.id}`, undefined, true)))}
+      <Box width="100%" height={0.3} backgroundColor="promptBorder">
+        {used.map(row => <Box key={`bar-${row.id}`} width={`${Math.max(0, Math.round(share(row.tokens)))}%`} height={0.3} backgroundColor={row.hex} />)}
       </Box>
       <Text size="caption" color={isTight ? 'warning' : undefined} dimColor={!isTight}>
         {now.limit > 0 ? `${migliaia(left)} prima della compattazione automatica` : 'Compattazione automatica spenta'}
         {compactedAt > 0 ? ` · compattato ${daQuanto((await $.clock.now()) - compactedAt)}` : ''}
       </Text>
       {note !== '' && <Text size="caption" color="warning">{note}</Text>}
-      <Box gap={1} flexWrap="wrap">
-        {small('ctx-compact', isBusy ? 'Attendi…' : 'Comprimi…', () => compress($))}
-        {small('ctx-exact', 'Conta con precisione', () => busy($, async () => { await aggiornaContesto($, true); return '' }))}
+      <Box justifyContent="space-between" alignItems="center" gap={1} flexWrap="wrap">
+        {apri('ctx-more', 'Dettagli', isOpen, () => update($, ctxView, (old): ContestoVista => ({ ...old, open: old.open === '' ? 'all' : '' })))}
+        {piccolo('ctx-compact', isBusy ? 'Attendi…' : 'Comprimi…', () => compress($))}
       </Box>
+      {isOpen && (
+        <Box flexDirection="column" gap={0.3}>
+          {used.map(row => line(row, `row-${row.id}`, row.hex))}
+          {rest.map(row => line(row, `row-${row.id}`, row.hex))}
+        </Box>
+      )}
+      {isOpen && (
+        <Box flexDirection="column" gap={0.3}>
+          {group('talk', 'Che cosa riempie i messaggi', [
+            ...now.talk.map(row => line(row, `talk-${row.name}`)),
+            ...(now.tools.length > 0 ? [<Text key="tools-title" size="caption" dimColor weight="medium">Per strumento</Text>] : []),
+            ...now.tools.map(row => line(row, `tool-${row.name}`)),
+          ])}
+          {group('servers', 'Strumenti MCP caricati', now.servers.map(row => line({ ...row, name: `${row.name} (${row.count})` }, `server-${row.name}`)))}
+          {group('skills', 'Skill', now.skills.map(row => line(row, `skill-${row.name}`)))}
+          {group('later', 'A richiesta, fuori dal conto', later.map(row => line(row, `later-${row.id}`, undefined, true)))}
+        </Box>
+      )}
+      {isOpen && <Box>{piccolo('ctx-exact', 'Conta con precisione', () => busy($, async () => { await aggiornaContesto($, true); return '' }))}</Box>}
     </Box>
   )
 }

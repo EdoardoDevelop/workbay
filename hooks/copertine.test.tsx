@@ -36,6 +36,7 @@ test('nel pannello Temi: si accende, si aggiunge ai temi di soli colori, si bloc
   await ui.press({ key: 'themes' })
   expect(await ui.find({ key: 'stile-carta' })).toBeUndefined()
   // Senza un tema: solo il disegno, i colori restano quelli dell'app.
+  await ui.press({ key: 'tema-tab-disegno' })
   await ui.press({ key: 'covers-on' })
   expect(last().backdrop?.scene).toContain('_sfumato_8a857c')
   expect(last().colors).toBeUndefined()
@@ -54,6 +55,7 @@ test('nel pannello Temi: si accende, si aggiunge ai temi di soli colori, si bloc
   await back.unmount()
 
   // Un tema di soli colori resta intero, col disegno in piu'.
+  await ui.press({ key: 'tema-tab-colori' })
   await ui.press({ key: 'theme-houston' })
   expect(last().colors).toEqual(LOOKS.find(one => one.id === 'houston')?.set.colors)
   expect(last().backdrop?.scene).toContain('copertina_')
@@ -61,8 +63,10 @@ test('nel pannello Temi: si accende, si aggiunge ai temi di soli colori, si bloc
   for (const id of ['koi-pond-night', 'pioggia-notte']) {
     await ui.press({ key: `theme-${id}` })
     expect(JSON.stringify(last().backdrop)).not.toContain('copertina')
+    await ui.press({ key: 'tema-tab-disegno' })
     expect(await ui.find({ key: 'covers-on' })).toBeUndefined()
     expect(await text()).toContain('Non disponibile')
+    await ui.press({ key: 'tema-tab-colori' })
   }
   // Le Finestre con la pioggia si muovono: stanno sotto «Sfondi animati», una volta sola.
   for (const [window, id] of [['light', 'pioggia-giorno'], ['dark', 'pioggia-notte']]) {
@@ -74,6 +78,7 @@ test('nel pannello Temi: si accende, si aggiunge ai temi di soli colori, si bloc
   // Tolto il tema il disegno torna; tolto il disegno torna l'app com'era.
   await ui.press({ key: 'none' })
   expect(last().backdrop?.scene).toContain('copertina_')
+  await ui.press({ key: 'tema-tab-disegno' })
   await ui.press({ key: 'covers-on' })
   expect(sent.at(-1)).toBe('clear')
   expect(kept.get('copertine')).toEqual({ isOn: false, stile: 'carta', tinta: 'tema', forza: 'forte' })

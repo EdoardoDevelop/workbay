@@ -23,6 +23,7 @@ test('la luce sul campo: si sceglie in Temi, sta sopra ogni sfondo fermo, si blo
     return text
   }
   await ui.press({ key: 'themes' })
+  await ui.press({ key: 'tema-tab-luce' })
   await ui.press({ key: 'glow-on' })
   // Senza tema ne' disegno: una pagina vuota, con le scelte di partenza.
   expect(last().backdrop?.scene).toBe('vuoto_app_luce')
@@ -31,16 +32,21 @@ test('la luce sul campo: si sceglie in Temi, sta sopra ogni sfondo fermo, si blo
   expect(await drawn()).toContain('"moto":2')
   expect(kept.get('alone')).toEqual({ isOn: true, misura: 'filo', colore: 'multicolore', moto: 'giro', forza: 'leggera' })
   // Con un tema di soli colori, da solo e col disegno.
+  await ui.press({ key: 'tema-tab-colori' })
   await ui.press({ key: 'theme-ardesia-notte' })
+  await ui.press({ key: 'tema-tab-luce' })
   expect(last().backdrop?.scene).toMatch(/^vuoto_[0-9a-f]{6}_luce$/)
+  await ui.press({ key: 'tema-tab-disegno' })
   await ui.press({ key: 'covers-on' })
   expect(last().backdrop?.scene).toMatch(/^copertina_.*_luce$/)
+  await ui.press({ key: 'tema-tab-luce' })
   await ui.press({ key: 'glow-colore-tema' })
   await ui.press({ key: 'glow-misura-grande' })
   expect(await drawn()).toContain('Disegno di sfondo')
   expect(await drawn()).toContain('"ampiezza":1')
   expect(await drawn()).toContain('"multi":0')
   // Sopra una scena disegnata.
+  await ui.press({ key: 'tema-tab-colori' })
   await ui.press({ key: 'theme-pioggia-notte' })
   expect(last().backdrop?.scene).toBe('pioggia_luce')
   expect(await drawn()).toContain('Shader')
@@ -48,11 +54,15 @@ test('la luce sul campo: si sceglie in Temi, sta sopra ogni sfondo fermo, si blo
   for (const id of ['koi-pond-night']) {
     await ui.press({ key: `theme-${id}` })
     expect(JSON.stringify(last().backdrop)).not.toContain('_luce')
+    await ui.press({ key: 'tema-tab-luce' })
     expect(await ui.find({ key: 'glow-on' })).toBeUndefined()
+    await ui.press({ key: 'tema-tab-colori' })
   }
   await ui.press({ key: 'none' })
+  await ui.press({ key: 'tema-tab-luce' })
   await ui.press({ key: 'glow-on' })
   expect(last().backdrop?.scene).not.toContain('_luce')
+  await ui.press({ key: 'tema-tab-disegno' })
   await ui.press({ key: 'covers-on' })
   expect(sent.at(-1)).toBe('clear')
   await ui.unmount()

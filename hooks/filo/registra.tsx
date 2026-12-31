@@ -4,6 +4,7 @@ import { atom, read, update } from 'claude-code'
 import type { Elements, EngineInterface, Register, RenderElement } from 'claude-code'
 
 import type { Filo, Riga, Stella, View } from '../../types'
+import { AZZURRO, pezzi, RIQUADRO } from '../quieta'
 import { conStella, domandeOf, oraDi, rispostaDi, stessa, type Messaggio, type Vista } from './regole'
 
 const rows = atom({ plugin: 'workbay', key: 'rows' } as const, [] as Riga[], { shape: 'rows-1' })
@@ -85,7 +86,9 @@ async function togli($: EngineInterface, star: Stella) {
 
 export async function drawFilo($: EngineInterface, ui: Elements['desktop']): Promise<RenderElement> {
   const { Box, Button, Input, Markdown, Text } = ui
-  if (!(await read($, threadOn))) return <Text dimColor>Il filo della conversazione è spento.</Text>
+  const { testa, schede, tasto, piccolo } = pezzi(ui, true)
+  const head = testa('Filo della conversazione', () => update($, view, (): View => 'home'))
+  if (!(await read($, threadOn))) return <Box flexDirection="column" gap={1.2}>{head}<Text dimColor>Il filo della conversazione è spento.</Text></Box>
   const [all, kept, now, clock] = [await read($, rows), await read($, stars), await read($, thread), await $.clock.now()]
   const set = (change: Partial<Filo>) => () => update($, thread, (old): Filo => ({ ...old, ...change }))
   const words = now.query.toLowerCase().split(/\s+/).filter(Boolean)
@@ -95,17 +98,10 @@ export async function drawFilo($: EngineInterface, ui: Elements['desktop']): Pro
   const found = all.map((row, i) => ({ row, n: i + 1 })).filter(({ row }) => matches(`${row.text} ${row.answer}`)).reverse()
   const shown = now.isAll ? found : found.slice(0, PAGE)
   const starsShown = kept.filter(one => matches(one.text)).reverse()
-  const tab = (id: Filo['tab'], label: string) => (
-    <Button key={`tab-${id}`} label={label} variant={now.tab === id ? 'primary' : 'secondary'} onPress={set({ tab: id })} />
-  )
-
   return (
-    <Box flexDirection="column" gap={1}>
-      <Text weight="semibold" size="heading">Filo della conversazione</Text>
-      <Box position="relative" gap={1} flexWrap="wrap">
-        {tab('domande', `Domande ${all.length}`)}
-        {tab('stelle', `★ Salvati ${kept.length}`)}
-      </Box>
+    <Box flexDirection="column" gap={1.2}>
+      {head}
+      {schede('tab', [{ id: 'domande', label: 'Domande', count: all.length }, { id: 'stelle', label: '★ Salvati', count: kept.length }] as const, now.tab, id => set({ tab: id })())}
       <Input key="filo-cerca" placeholder="cerca" value={now.query} onInput={value => { void set({ query: value })() }} onSubmit={value => { void set({ query: value })() }} />
 
       {now.tab === 'domande' && all.length === 0 && <Text dimColor>Qui compaiono le tue domande, dalla più recente.</Text>}
@@ -114,14 +110,14 @@ export async function drawFilo($: EngineInterface, ui: Elements['desktop']): Pro
         <Box flexDirection="column">
           {shown.map(({ row, n }, i) => (
             <Box key={`riga-${row.id}`} gap={1}>
-              <Box flexDirection="column" alignItems="center" width={3}>
-                <Text color={isStarred(row) ? 'warning' : i === 0 ? '#5b8def' : undefined} dimColor={!isStarred(row) && i !== 0}>{isStarred(row) ? '★' : '●'}</Text>
-                {i < shown.length - 1 && <Box flexGrow={1} width={0.25} backgroundColor="promptBorder" />}
+              <Box flexDirection="column" alignItems="center" width={2}>
+                <Text size="footnote" color={isStarred(row) ? 'warning' : i === 0 ? AZZURRO : undefined} dimColor={!isStarred(row) && i !== 0}>●</Text>
+                {i < shown.length - 1 && <Box flexGrow={1} width={0.15} backgroundColor="promptBorder" />}
               </Box>
               <Box flexGrow={1} flexShrink={1} flexDirection="column" paddingBottom={1}>
                 <Button key={`leggi-${row.id}`} plain label={`${now.reading?.id === row.id ? 'Chiudi' : 'Leggi'}: ${row.text}`} onPress={() => (now.reading?.id === row.id ? set({ reading: null })() : leggi($, row))}>
                   <Box key={`testo-${row.id}`} flexDirection="column" gap={0.25} hover={{ backgroundColor: 'userMessageBackgroundHover' }}>
-                    <Text weight={i === 0 ? 'medium' : undefined}>{row.text}</Text>
+                    <Text weight="medium">{row.text}</Text>
                     {row.answer !== '' && now.reading?.id !== row.id && <Text dimColor size="footnote" wrap="truncate-end">{row.answer}</Text>}
                   </Box>
                 </Button>
@@ -131,7 +127,8 @@ export async function drawFilo($: EngineInterface, ui: Elements['desktop']): Pro
                   </Box>
                 )}
               </Box>
-              <Box flexDirection="column" alignItems="flex-end">
+              <Box gap={1} alignItems="flex-start" flexShrink={0}>
+                <Text dimColor size="caption" tabular>{oraDi(row.at, clock) || String(n)}</Text>
                 <Button
                   key={`stella-${row.id}`} plain dimColor={!isStarred(row)} label={isStarred(row) ? '★' : '☆'}
                   onPress={async () => {
@@ -139,7 +136,6 @@ export async function drawFilo($: EngineInterface, ui: Elements['desktop']): Pro
                     await (old ? togli($, old) : salva($, { id: row.id, kind: 'domanda', text: row.text }))
                   }}
                 />
-                <Text dimColor size="footnote" tabular>{oraDi(row.at, clock) || String(n)}</Text>
               </Box>
             </Box>
           ))}
@@ -152,15 +148,15 @@ export async function drawFilo($: EngineInterface, ui: Elements['desktop']): Pro
       )}
       {now.tab === 'stelle' && kept.length > 0 && starsShown.length === 0 && <Text dimColor>Nessun punto salvato con queste parole.</Text>}
       {now.tab === 'stelle' && starsShown.map((star, i) => (
-        <Box key={`punto-${star.id}-${star.at}-${i}`} flexDirection="column" gap={0.5} borderStyle="round" backgroundColor="userMessageBackground">
+        <Box key={`punto-${star.id}-${star.at}-${i}`} flexDirection="column" gap={0.7} {...RIQUADRO}>
           <Box justifyContent="space-between" gap={1}>
-            <Text color="warning" size="footnote">{star.kind === 'codice' ? '★ Comando o codice' : star.kind === 'domanda' ? '★ Domanda' : '★ Testo'}</Text>
+            <Text color="warning" size="caption" weight="medium">{star.kind === 'codice' ? '★ Comando o codice' : star.kind === 'domanda' ? '★ Domanda' : '★ Testo'}</Text>
             <Text dimColor size="footnote" tabular>{oraDi(star.at, clock)}</Text>
           </Box>
           {star.kind === 'codice' ? <ui.Code source={star.text.length > 600 ? `${star.text.slice(0, 600)}\n…` : star.text} /> : <Text>{star.text.length > 300 ? `${star.text.slice(0, 299)}…` : star.text}</Text>}
-          <Box position="relative" gap={1} flexWrap="wrap">
-            <Button key={`usa-${i}`} label="Metti nella casella" onPress={async () => { await $.prompt.fill({ text: star.text, mode: 'insert' }) }} />
-            <Button key={`via-${i}`} label="Togli" dimColor onPress={async () => { await togli($, star) }} />
+          <Box justifyContent="space-between" alignItems="center" gap={1}>
+            {piccolo(`usa-${i}`, 'Metti nella casella', () => $.prompt.fill({ text: star.text, mode: 'insert' }))}
+            {tasto(`via-${i}`, 'via', 'Togli dai salvati', () => togli($, star))}
           </Box>
         </Box>
       ))}
@@ -212,8 +208,7 @@ export function registerFilo(on: Parameters<Register>[0]) {
     const { Box, Button, Text } = $.ui.resolve(e)
     const back = <Box><Button key="back" label="‹ Workbay" onPress={() => update($, view, (): View => 'home')} /></Box>
     if (e.surface !== 'desktop') return <Box flexDirection="column" gap={1}>{back}<Text dimColor>Il filo si usa nell’app Claude Desktop.</Text></Box>
-    const body = await drawFilo($, $.ui.resolve(e))
-    return <Box flexDirection="column" gap={1}>{back}{body}</Box>
+    return drawFilo($, $.ui.resolve(e))
   })
 }
 

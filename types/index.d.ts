@@ -171,7 +171,8 @@ export type Contesto = {
   talk: Peso[]
   tools: Peso[]
 }
-export type ContestoVista = { open: '' | 'talk' | 'servers' | 'skills' | 'later'; isBusy: boolean; note: string; compactedAt: number }
+/** `open`: '' chiuso; 'all' i dettagli in vista; altrimenti il gruppo aperto. */
+export type ContestoVista = { open: '' | 'all' | 'talk' | 'servers' | 'skills' | 'later'; isBusy: boolean; note: string; compactedAt: number }
 
 /** I limiti del piano all'ultima lettura: solo percentuali e orari. `at` e' quando sono arrivati. */
 export type Limiti = { at: number; windows: { kind: string; percent: number; resetsAt: string }[] }
@@ -195,6 +196,7 @@ declare module 'claude-code' {
       learn: Shaped<Impara>
       place: Shaped<Luogo>
       tema: Shaped<Tema>
+      temaTab: 'colori' | 'disegno' | 'luce'
       council: Shaped<Consiglio>
       activity: Shaped<Attivita>
       drawOn: boolean

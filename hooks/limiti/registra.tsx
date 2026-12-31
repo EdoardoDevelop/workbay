@@ -48,7 +48,7 @@ export async function drawLimiti($: EngineInterface, elements: Elements['desktop
   return (
     <Box flexDirection="column" gap={0.7} borderStyle="round" backgroundColor="userMessageBackground">
       <Box justifyContent="space-between" alignItems="center" gap={1}>
-        <Text size="footnote" weight="semibold">Limiti del piano</Text>
+        <Text weight="semibold">Limiti del piano</Text>
         <Text size="caption"><Link href={ALL} label="Vedi tutti →" /></Text>
       </Box>
       {rows.length === 0 && <Text size="caption" dimColor>Compaiono dopo la prossima risposta di Claude.</Text>}

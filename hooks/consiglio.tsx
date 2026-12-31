@@ -1,7 +1,8 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register } from 'claude-code'
+import type { Elements, EngineInterface, Register } from 'claude-code'
 
 import type { Consiglio, Parere, View } from '../types'
+import { pezzi, RIQUADRO, TONI } from './quieta'
 
 const PANE = 'workbay'
 const KEY = 'consiglio'
@@ -281,6 +282,7 @@ export function registerConsiglio(on: Parameters<Register>[0]) {
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
     if ((await read($, view)) !== 'council') return next(e)
     const { Box, Text, Button, Input, Markdown } = $.ui.resolve(e)
+    const { testa, pillola, elenco, apri, segno } = pezzi($.ui.resolve(e) as Elements['desktop'], e.surface !== 'terminal')
     const now = await read($, council)
     const busy = isRunning(now)
     const go = () => { void consult($, draft) }
@@ -293,64 +295,70 @@ export function registerConsiglio(on: Parameters<Register>[0]) {
     const shown = SEATS.filter(seat => !seat.program || now.found?.includes(seat.id))
     const outside = shown.filter(seat => seat.program && now.seats.includes(seat.id))
 
+    const seat = (id: string, name: string) => {
+      const isPicked = now.seats.includes(id)
+      return (
+        <Button key={`seat-${id}`} plain label={`${name}${isPicked ? ', scelto' : ''}`} onPress={flip(id)}>
+          <Box
+            key={`seat-${id}-fondo`} gap={0.6} alignItems="center" borderStyle="round" paddingX={1.1} paddingY={0.2}
+            borderColor={isPicked ? TONI.info.bordo : undefined} backgroundColor={isPicked ? TONI.info.fondo : 'userMessageBackground'} hover={{ backgroundColor: 'userMessageBackgroundHover' }}
+          >
+            {isPicked && segno('fatto', TONI.info.segno, 14)}
+            <Text size="footnote" weight="medium" color={isPicked ? TONI.info.testo : undefined}>{name}</Text>
+          </Box>
+        </Button>
+      )
+    }
+    const answer = (one: Parere) => (
+      <Box key={`answer-${one.id}`} flexDirection="column" gap={0.4} paddingX={1.5} paddingY={0.6}>
+        <Box justifyContent="space-between" alignItems="center" gap={1}>
+          <Text size="footnote" weight="semibold">{seatOf(one.id)?.name ?? one.id}</Text>
+          {one.phase === 'ok'
+            ? apri(`open-${one.id}`, one.isOpen ? 'Riduci' : 'Leggi tutto', one.isOpen, () => setAnswer($, one.id, { isOpen: !one.isOpen }, new AbortController().signal))
+            : pillola(one.phase === 'running' ? 'Risponde…' : 'Nessuna risposta', one.phase === 'running' ? 'attesa' : 'errore', one.phase === 'running')}
+        </Box>
+        {one.isOpen
+          ? <Markdown text={one.text} />
+          : one.text !== '' && <Text dimColor size="footnote" maxLines={3}>{one.text.replace(/[*#`]/g, '').replace(/\s+/g, ' ').trim()}</Text>}
+      </Box>
+    )
+
     return (
-      <Box flexDirection="column" gap={1}>
-        <Box><Button key="back" label="‹ Workbay" onPress={() => update($, view, (): View => 'home')} /></Box>
-        <Text weight="semibold" size="heading">Consiglio</Text>
-        <Text dimColor>La stessa domanda a più AI, che rispondono senza vedersi. Poi una sintesi delle differenze.</Text>
-        <Box flexDirection="column" gap={1} borderStyle="round" backgroundColor="userMessageBackground">
+      <Box flexDirection="column" gap={1.2}>
+        {testa('Consiglio', () => update($, view, (): View => 'home'))}
+        <Text dimColor size="footnote">La stessa domanda a più AI, che rispondono senza vedersi. Poi una sintesi delle differenze.</Text>
+        <Box flexDirection="column" gap={1} {...RIQUADRO}>
           <Input
             key="question" placeholder="Che cosa vuoi chiedere?" value={draft} autoFocus
             onInput={value => { draft = value }}
             onSubmit={value => { draft = value; go() }}
           />
-          <Box gap={1} flexWrap="wrap">
-            {shown.map(seat => (
-              <Button key={`seat-${seat.id}`} label={`${now.seats.includes(seat.id) ? '☑' : '☐'} ${seat.name}`} onPress={flip(seat.id)} />
-            ))}
-          </Box>
-          <Text dimColor size="footnote">
+          <Box gap={0.8} flexWrap="wrap">{shown.map(one => seat(one.id, one.name))}</Box>
+          <Text dimColor size="caption">
             {outside.length > 0
-              ? `La domanda esce anche verso ${outside.map(seat => `${seat.to} (${seat.name})`).join(' e ')}: non metterci password o dati dei clienti.`
+              ? `La domanda esce anche verso ${outside.map(one => `${one.to} (${one.name})`).join(' e ')}: non metterci password o dati dei clienti.`
               : 'La domanda va solo ad Anthropic e consuma il tuo piano. Le AI non vedono questa chat.'}
           </Text>
+          <Box gap={1} flexWrap="wrap">
+            {busy
+              ? <Button key="cancel" label="Interrompi" onPress={() => cancel($)} />
+              : <Button key="ask" label="Chiedi a tutti" variant="primary" onPress={go} />}
+            {!busy && now.answers.some(one => one.phase === 'ok') && (
+              <Button
+                key="to-chat" label="Porta nella chat"
+                onPress={async () => { await $.prompt.fill({ text: `Ho chiesto un parere a più AI. Valutalo e dimmi come procedere.\n\n${report(now)}` }) }}
+              />
+            )}
+          </Box>
         </Box>
-        {now.error !== '' && <Text color="error">{now.error}</Text>}
-        <Box gap={1} flexWrap="wrap">
-          {busy
-            ? <Button key="cancel" label="Interrompi" onPress={() => cancel($)} />
-            : <Button key="ask" label="Chiedi a tutti" variant="primary" onPress={go} />}
-          {!busy && now.answers.some(one => one.phase === 'ok') && (
-            <Button
-              key="to-chat" label="Porta nella chat"
-              onPress={async () => { await $.prompt.fill({ text: `Ho chiesto un parere a più AI. Valutalo e dimmi come procedere.\n\n${report(now)}` }) }}
-            />
-          )}
-        </Box>
+        {now.error !== '' && <Text color="error" size="footnote">{now.error}</Text>}
         {now.verdict && (
-          <Box flexDirection="column" gap={0.5} borderStyle="round" borderColor="success" backgroundColor="userMessageBackground">
-            <Text weight="semibold">Sintesi{now.verdict.phase === 'running' ? '…' : ''}</Text>
+          <Box flexDirection="column" gap={0.5} borderStyle="round" borderColor={TONI.ok.bordo} backgroundColor={TONI.ok.fondo}>
+            <Text weight="semibold" size="footnote" color="success">Sintesi{now.verdict.phase === 'running' ? '…' : ''}</Text>
             {now.verdict.phase === 'failed' ? <Text color="error">{now.verdict.text}</Text> : now.verdict.text !== '' && <Markdown text={now.verdict.text} />}
           </Box>
         )}
-        {now.answers.map(one => (
-          <Box key={`answer-${one.id}`} flexDirection="column" gap={0.5} borderStyle="round" backgroundColor="userMessageBackground">
-            <Box justifyContent="space-between" alignItems="center" gap={1}>
-              <Text weight="semibold">{seatOf(one.id)?.name ?? one.id}</Text>
-              {one.phase === 'ok'
-                ? (
-                  <Button
-                    key={`open-${one.id}`} label={one.isOpen ? 'Riduci' : 'Leggi tutto'}
-                    onPress={() => setAnswer($, one.id, { isOpen: !one.isOpen }, new AbortController().signal)}
-                  />
-                )
-                : <Text size="footnote" color={one.phase === 'running' ? 'warning' : 'error'}>{one.phase === 'running' ? '● Risponde…' : 'Nessuna risposta'}</Text>}
-            </Box>
-            {one.isOpen
-              ? <Markdown text={one.text} />
-              : one.text !== '' && <Text dimColor maxLines={3}>{one.text.replace(/[*#`]/g, '').replace(/\s+/g, ' ').trim()}</Text>}
-          </Box>
-        ))}
+        {now.answers.length > 0 && elenco('answers', now.answers.map(answer))}
       </Box>
     )
   })

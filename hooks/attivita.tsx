@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register } from 'claude-code'
+import type { Elements, EngineInterface, Register } from 'claude-code'
 
 import { onFine, onInizio, onStrumento } from './aiuti/registra'
 import { onBarraDopo, onBarraFine, onBarraInizio, onBarraPrima } from './barra/registra'
@@ -9,6 +9,7 @@ import { onSospesiFine, onSospesiInizio } from './sospesi/registra'
 import { onRisposta, onTurno } from './impara/impara'
 import { mostra } from './impara/registra'
 import type { Attivita, Modifica, Passo, Uso, View } from '../types'
+import { pezzi, RIQUADRO } from './quieta'
 import { onMisura } from './contesto/registra'
 import { onLimiti } from './limiti/registra'
 
@@ -198,15 +199,16 @@ export function registerAttivita(on: Parameters<Register>[0]) {
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
     if ((await read($, view)) !== 'activity') return next(e)
     const { Box, Text, Button, Code } = $.ui.resolve(e)
+    const { testa, pillola, elenco, occhiello, segno } = pezzi($.ui.resolve(e) as Elements['desktop'], e.surface !== 'terminal')
     const now = await read($, activity)
     const running = now.steps.filter(one => one.phase === 'running')
     const past = now.steps.filter(one => one.phase !== 'running').reverse().slice(0, 12)
     const level = (percent: number) => (percent >= 90 ? 'error' : percent >= 75 ? 'warning' : undefined)
     const bar = (name: string, percent: number, note: string) => (
-      <Box key={`bar-${name}`} flexDirection="column" gap={0.5}>
+      <Box key={`bar-${name}`} flexDirection="column" gap={0.4}>
         <Box justifyContent="space-between" gap={1} flexWrap="wrap">
-          <Text>{name}</Text>
-          <Text size="footnote" tabular color={level(percent)} dimColor={!level(percent)}>{percent}%{note === '' ? '' : ` · ${note}`}</Text>
+          <Text size="footnote" weight="medium">{name}</Text>
+          <Text size="caption" tabular color={level(percent)} dimColor={!level(percent)}>{percent}%{note === '' ? '' : ` · ${note}`}</Text>
         </Box>
         <Box width="100%" height={0.3} backgroundColor="promptBorder">
           <Box width={`${Math.min(100, Math.max(0, percent))}%`} height={0.3} backgroundColor={level(percent) ?? '#5b8def'} />
@@ -214,57 +216,60 @@ export function registerAttivita(on: Parameters<Register>[0]) {
       </Box>
     )
 
-    return (
-      <Box flexDirection="column" gap={1}>
-        <Box><Button key="back" label="‹ Workbay" onPress={() => update($, view, (): View => 'home')} /></Box>
-        <Box justifyContent="space-between" alignItems="center" gap={1} flexWrap="wrap">
-          <Text weight="semibold" size="heading">Attività</Text>
-          {now.isBusy ? <Text color="success" size="footnote">● Claude sta lavorando</Text> : <Text dimColor size="footnote">○ In attesa</Text>}
-        </Box>
+    const file = (one: Modifica) => (
+      <Box key={`file-${one.path}`} flexDirection="column">
+        <Button
+          key={`open-${one.path}`} plain label={`${nameOf(one.path)}: ${one.added} righe aggiunte, ${one.removed} tolte`}
+          onPress={() => update($, activity, (old): Attivita => ({ ...old, open: old.open === one.path ? '' : one.path }))}
+        >
+          <Box key={`card-${one.path}`} width="100%" gap={1} alignItems="center" paddingX={1.5} paddingY={0.5} hover={{ backgroundColor: 'userMessageBackgroundHover' }}>
+            {segno(now.open === one.path ? 'giu' : 'avanti')}
+            <Box flexGrow={1} flexShrink={1}><Text size="footnote" weight="medium" wrap="truncate-end">{nameOf(one.path)}</Text></Box>
+            <Text size="footnote" tabular color="success">+{one.added}</Text>
+            <Text size="footnote" tabular color="error">−{one.removed}</Text>
+          </Box>
+        </Button>
+        {now.open === one.path && (
+          <Box flexDirection="column" gap={0.5} paddingX={1.5} paddingBottom={0.6}>
+            <Text dimColor size="caption" wrap="truncate-start">{one.path}</Text>
+            <Code source={one.patch} format="diff" path={one.path} />
+            {one.isCut && <Text dimColor size="caption">Mostro solo le prime 80 righe.</Text>}
+          </Box>
+        )}
+      </Box>
+    )
 
-        <Box flexDirection="column" gap={1} borderStyle="round" backgroundColor="userMessageBackground">
-          {now.usage === null && <Text dimColor>I consumi compaiono dopo la prima risposta.</Text>}
+    return (
+      <Box flexDirection="column" gap={1.2}>
+        {testa('Attività', () => update($, view, (): View => 'home'), { right: now.isBusy ? pillola('Claude sta lavorando', 'ok', true) : pillola('In attesa') })}
+        <Box flexDirection="column" gap={1} {...RIQUADRO}>
+          {now.usage === null && <Text dimColor size="footnote">I consumi compaiono dopo la prima risposta.</Text>}
           {now.usage && bar('Contesto della chat', now.usage.context, '')}
           {now.usage?.limits.map(one => bar(one.kind === 'five_hour' ? 'Limite 5 ore' : 'Limite 7 giorni', one.percent, when(one.resetsAt, one.kind)))}
           {now.usage && now.usage.usd > 0 && (
-            <Text dimColor size="footnote">Valore a listino: circa {now.usage.usd.toFixed(2).replace('.', ',')} $. Con un abbonamento non è un addebito.</Text>
+            <Text dimColor size="caption">Valore a listino: circa {now.usage.usd.toFixed(2).replace('.', ',')} $. Con un abbonamento non è un addebito.</Text>
           )}
         </Box>
-
-        {now.files.length > 0 && <Text dimColor weight="medium" size="footnote">File cambiati ({now.files.length})</Text>}
-        {now.files.map(file => (
-          <Box key={`file-${file.path}`} flexDirection="column" gap={0.5}>
-            <Button
-              key={`open-${file.path}`} plain label={`${nameOf(file.path)}: ${file.added} righe aggiunte, ${file.removed} tolte`}
-              onPress={() => update($, activity, (old): Attivita => ({ ...old, open: old.open === file.path ? '' : file.path }))}
-            >
-              <Box
-                key={`card-${file.path}`} gap={1} alignItems="center" borderStyle="round"
-                backgroundColor="userMessageBackground" hover={{ backgroundColor: 'userMessageBackgroundHover' }}
-              >
-                <Box flexGrow={1} flexShrink={1}><Text wrap="truncate-end">{nameOf(file.path)}</Text></Box>
-                <Text size="footnote" tabular color="success">+{file.added}</Text>
-                <Text size="footnote" tabular color="error">−{file.removed}</Text>
-                <Text dimColor>{now.open === file.path ? '⌄' : '›'}</Text>
-              </Box>
-            </Button>
-            {now.open === file.path && <Text dimColor size="footnote" wrap="truncate-start">{file.path}</Text>}
-            {now.open === file.path && <Code source={file.patch} format="diff" path={file.path} />}
-            {now.open === file.path && file.isCut && <Text dimColor size="footnote">Mostro solo le prime 80 righe.</Text>}
+        {now.files.length > 0 && (
+          <Box flexDirection="column" gap={0.6}>
+            {occhiello(`File cambiati  ${now.files.length}`)}
+            {elenco('files', now.files.map(file))}
           </Box>
-        ))}
-
-        <Text dimColor weight="medium" size="footnote">Passi</Text>
-        {now.steps.length === 0 && <Text dimColor>Qui compare ogni file letto, comando eseguito e ricerca.</Text>}
-        {[...running, ...past].map(one => (
-          <Box key={`step-${one.id}`} gap={1}>
-            <Text color={one.phase === 'ok' ? 'success' : one.phase === 'failed' ? 'error' : 'warning'}>
-              {one.phase === 'running' ? '●' : one.phase === 'ok' ? '✓' : '✗'}
-            </Text>
-            <Box flexGrow={1} flexShrink={1}><Text wrap="truncate-end">{one.isHelper ? '↳ ' : ''}{one.text}</Text></Box>
-            {one.phase !== 'running' && one.seconds >= 1 && <Text dimColor size="footnote" tabular>{Math.round(one.seconds)} s</Text>}
-          </Box>
-        ))}
+        )}
+        <Box flexDirection="column" gap={0.7}>
+          {occhiello('Passi')}
+          {now.steps.length === 0 && <Text dimColor size="footnote">Qui compare ogni file letto, comando eseguito e ricerca.</Text>}
+          {[...running, ...past].map(one => (
+            <Box key={`step-${one.id}`} gap={1} alignItems="center" paddingLeft={one.isHelper ? 2 : 0}>
+              <Text size="footnote" color={one.phase === 'ok' ? 'success' : one.phase === 'failed' ? 'error' : 'warning'}>
+                {one.phase === 'running' ? '●' : one.phase === 'ok' ? '✓' : '✗'}
+              </Text>
+              <Box flexGrow={1} flexShrink={1}><Text size="footnote" weight={one.phase === 'running' ? 'semibold' : undefined} wrap="truncate-end">{one.isHelper ? '↳ ' : ''}{one.text}</Text></Box>
+              {one.phase === 'running' && <Text color="warning" size="caption">In corso</Text>}
+              {one.phase !== 'running' && one.seconds >= 1 && <Text dimColor size="caption" tabular>{Math.round(one.seconds)} s</Text>}
+            </Box>
+          ))}
+        </Box>
       </Box>
     )
   })

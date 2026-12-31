@@ -76,7 +76,7 @@ test('documenti: pannello', async ($, on) => {
   expect(await text()).toContain('fissati in alto: 1')
   await pane.press({ key: 'drawings' })
   await pane.press({ key: 'docs-on' })
-  expect(await text()).toContain('☐ Elenco dei documenti')
+  expect(await text()).toContain('Elenco dei documenti della conversazione: spento')
   await pane.press({ key: 'back' })
   expect(await text()).not.toContain('fissati in alto')
   expect(stored.get('docsOn')).toBe(false)

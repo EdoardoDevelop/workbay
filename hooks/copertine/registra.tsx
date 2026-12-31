@@ -3,6 +3,7 @@ import { atom, read, update } from 'claude-code'
 import type { Elements, EngineInterface, ThemeSetArgs } from 'claude-code'
 
 import type { CopertineScelte, Disegno } from '../../types'
+import { pezzi, RIQUADRO } from '../quieta'
 import { NEUTRO, TINTE, vivo } from './colori'
 import { STILI, copertina } from './disegna'
 import type { Stile } from './disegna'
@@ -89,7 +90,8 @@ export function scenaOf(name: string): { source: string; alt: string } | undefin
 
 /** La parte del pannello Temi. `redraw` rimette il tema con le scelte nuove. */
 export async function drawCopertine($: EngineInterface, elements: Elements['desktop'], theme: TemaVisto, redraw: () => Promise<void>) {
-  const { Box, Text, Button } = elements
+  const { Box, Text } = elements
+  const { levetta, linea, scelta, segmenti, campione, piccolo } = pezzi(elements, true)
   const now = await read($, covers)
   const mine = await read($, cover)
   const hasList = await read($, coverList)
@@ -102,58 +104,55 @@ export async function drawCopertine($: EngineInterface, elements: Elements['desk
     await keep($, chosen)
     await redraw()
   }
-  const label = 'Un disegno diverso per ogni conversazione'
   if (theme.hasBackdrop) {
     return (
-      <Box flexDirection="column" gap={0.5}>
+      <Box flexDirection="column" gap={0.5} {...RIQUADRO}>
         <Text weight="medium">Disegni di sfondo</Text>
-        <Text dimColor>☐ {label}</Text>
         <Text dimColor size="footnote">Non disponibile: «{theme.name}» ha già un suo sfondo. Scegli un tema di soli colori, o togli il tema.</Text>
       </Box>
     )
   }
-  const choice = (key: string, title: string, isPicked: boolean, change: Partial<CopertineScelte>) => (
-    <Button key={key} label={title} variant={isPicked ? 'primary' : 'secondary'} onPress={() => set(change)} />
-  )
+  const vivid = theme.swatch.length > 0 ? vivo(theme.swatch) : NEUTRO
 
   return (
-    <Box flexDirection="column" gap={1}>
-      <Text weight="medium">Disegni di sfondo</Text>
-      <Box><Button key="covers-on" label={`${now.isOn ? '☑' : '☐'} ${label}`} onPress={() => set({ isOn: !now.isOn })} /></Box>
-      {!now.isOn && <Text dimColor size="footnote">Il tema resta com’è: si aggiunge solo un disegno dietro la conversazione.</Text>}
+    <Box flexDirection="column" gap={1} {...RIQUADRO}>
+      {levetta('covers-on', 'Un disegno diverso per ogni conversazione', now.isOn, () => set({ isOn: !now.isOn }), false)}
+      {!now.isOn && <Text dimColor size="caption">Il tema resta com’è: si aggiunge solo un disegno dietro la conversazione.</Text>}
+      {now.isOn && linea('covers-line')}
       {now.isOn && (
-        <Box flexDirection="column" gap={1}>
-          <Box justifyContent="space-between" alignItems="center" gap={1}>
-            <Text>In questa conversazione: <Text weight="semibold">{soggettoOf(mine.soggetto)?.title}</Text></Text>
-            <Box gap={1}>
-              <Button key="cover-next" label="Cambia disegno" onPress={() => another()} />
-              <Button key="cover-list" label={hasList ? 'Chiudi l’elenco' : 'Scegli…'} onPress={() => update($, coverList, (old): boolean => !old)} />
-            </Box>
+        <Box justifyContent="space-between" alignItems="center" gap={1} flexWrap="wrap">
+          <Box flexDirection="column" flexShrink={1}>
+            <Text dimColor size="caption">In questa conversazione</Text>
+            <Text weight="semibold">{soggettoOf(mine.soggetto)?.title}</Text>
           </Box>
-          {hasList && (
-            <Box flexDirection="column" gap={0.5}>
-              <Box gap={1} flexWrap="wrap">
-                {SOGGETTI.map(one => <Button key={`cover-${one.id}`} label={one.title} variant={mine.soggetto === one.id ? 'primary' : 'secondary'} onPress={() => another(one.id)} />)}
-              </Box>
-              <Text dimColor size="footnote">Premi di nuovo lo stesso nome per averlo composto in un altro modo.</Text>
-            </Box>
-          )}
-          <Text dimColor size="footnote">Stile</Text>
-          <Box gap={1} flexWrap="wrap">{STILI.map(one => choice(`stile-${one.id}`, one.title, now.stile === one.id, { stile: one.id }))}</Box>
-          <Text dimColor size="footnote">Colore</Text>
-          <Box gap={1} flexWrap="wrap">
-            {TINTE.map(one => (
-              <Box key={`t-${one.id}`} gap={0.5} alignItems="center">
-                <Box width={1.5} height={1.5} backgroundColor={one.hex || (theme.swatch.length > 0 ? vivo(theme.swatch) : NEUTRO)} />
-                {choice(`tinta-${one.id}`, one.title, now.tinta === one.id, { tinta: one.id })}
-              </Box>
-            ))}
+          <Box gap={0.8}>
+            {piccolo('cover-next', 'Cambia disegno', () => another())}
+            {piccolo('cover-list', hasList ? 'Chiudi l’elenco' : 'Scegli…', () => update($, coverList, (old): boolean => !old))}
           </Box>
-          <Text dimColor size="footnote">Quanto si vede</Text>
-          <Box gap={1} flexWrap="wrap">{FORZE.map(one => choice(`forza-${one.id}`, one.title, now.forza === one.id, { forza: one.id }))}</Box>
-          <Text dimColor size="footnote">Stile, colore e intensità valgono per tutte le conversazioni; il disegno solo per questa.</Text>
         </Box>
       )}
+      {now.isOn && hasList && (
+        <Box flexDirection="column" gap={0.5}>
+          <Box gap={0.8} flexWrap="wrap">
+            {SOGGETTI.map(one => piccolo(`cover-${one.id}`, one.title, () => another(one.id), mine.soggetto === one.id ? 'info' : undefined))}
+          </Box>
+          <Text dimColor size="caption">Premi di nuovo lo stesso nome per averlo composto in un altro modo.</Text>
+        </Box>
+      )}
+      {now.isOn && scelta('Stile', segmenti('stile', STILI.map(one => [one.id, one.title] as const), now.stile, stile => set({ stile })))}
+      {now.isOn && (
+        <Box flexDirection="column" gap={0.4}>
+          <Box justifyContent="space-between" gap={1}>
+            <Text size="footnote" weight="medium">Colore</Text>
+            <Text size="caption" dimColor>{TINTE.find(one => one.id === now.tinta)?.title}</Text>
+          </Box>
+          <Box gap={0.5} flexWrap="wrap">
+            {TINTE.map(one => campione(`tinta-${one.id}`, one.title, [one.hex || vivid], now.tinta === one.id, () => set({ tinta: one.id })))}
+          </Box>
+        </Box>
+      )}
+      {now.isOn && scelta('Quanto si vede', segmenti('forza', FORZE.map(one => [one.id, one.title] as const), now.forza, forza => set({ forza })))}
+      {now.isOn && <Text dimColor size="caption">Stile, colore e intensità valgono per tutte le conversazioni; il disegno solo per questa.</Text>}
     </Box>
   )
 }
