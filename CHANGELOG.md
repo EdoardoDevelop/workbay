@@ -1,5 +1,9 @@
 # Novità
 
+## 0.28.1
+
+- Capitoli delle risposte lunghe con una grafica nuova: numeri collegati da una linea, titoli più grandi e tutta la riga da premere per aprire o chiudere
+
 ## 0.28.0
 
 - Comandi pericolosi: quelli che cancellano, spengono o possono scollegare un PC hanno un segno nella chat e chiedono conferma prima di partire. Da Aspetto delle risposte scegli se solo segnalarli, chiedere per i pericolosi o chiedere sempre, oppure spegni tutto. L'elenco della sessione è in Attività

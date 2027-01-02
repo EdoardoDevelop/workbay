@@ -6,6 +6,7 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { Capitoli } from '../../types'
 
 import { freccia } from '../freccia'
+import { AZZURRO } from '../quieta'
 import { capitoliOf, nomeOf } from './regole'
 
 const chaptersOn = atom({ plugin: 'workbay', key: 'chaptersOn' } as const, true)
@@ -19,6 +20,9 @@ export async function accendiCapitoli($: EngineInterface, value: boolean) {
   await update($, chaptersOn, () => value)
   await $.store.set('chaptersOn', value)
 }
+
+/** Il numero del capitolo: pieno se aperto, solo contorno se chiuso. */
+const bollo = (n: number, isOpen: boolean) => `<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 26 26"><circle cx="13" cy="13" r="12" fill="${AZZURRO}" fill-opacity="${isOpen ? 1 : 0.12}" stroke="${AZZURRO}" stroke-width="1.2"/><text x="13" y="17.4" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12.5" font-weight="600" fill="${isOpen ? '#fff' : AZZURRO}">${n}</text></svg>`
 
 async function segna($: EngineInterface, change: Record<string, boolean>) {
   await update($, chapters, (old): Capitoli => {
@@ -47,17 +51,25 @@ export function registerCapitoli(on: Parameters<Register>[0]) {
     for (const [i, one] of split.chapters.entries()) {
       const isOpen = open[i]!
       const inside = isOpen ? [await draw(one.body)] : one.notices.length > 0 ? [await draw(one.notices.join('\n\n'))] : []
+      const isLast = i === split.chapters.length - 1
       parts.push(
-        <Box key={`cap-${name}-${i}`} flexDirection="column" gap={0.75}>
-          <Box height={0.05} width="100%" backgroundColor="promptBorder" />
-          <Button key={`cap-apri-${name}-${i}`} plain label={`${isOpen ? 'Chiudi' : 'Apri'}: ${one.title}`} onPress={() => segna($, { [`${name}:${i}`]: !isOpen })}>
-            <Box key={`cap-riga-${name}-${i}`} gap={1} alignItems="center" hover={{ backgroundColor: 'userMessageBackgroundHover' }}>
-              <Svg source={freccia(isOpen, '#5b8def')} alt="" width={16} height={16} />
-              <Text weight="semibold">{one.title}</Text>
-              {!isOpen && <Box flexGrow={1} flexShrink={1}><Text dimColor size="footnote" wrap="truncate-end">{one.hint}</Text></Box>}
-            </Box>
-          </Button>
-          {inside}
+        <Box key={`cap-${name}-${i}`} gap={1.5}>
+          <Box flexDirection="column" alignItems="center" flexShrink={0} gap={0.3}>
+            <Svg source={bollo(i + 1, isOpen)} alt="" width={26} height={26} />
+            {(!isLast || inside.length > 0) && <Box width={0.2} flexGrow={1} backgroundColor={`${AZZURRO}${isLast ? '22' : '55'}`} />}
+          </Box>
+          <Box flexDirection="column" flexGrow={1} flexShrink={1} gap={0.6} paddingBottom={isLast ? 0.4 : 1.4}>
+            <Button key={`cap-apri-${name}-${i}`} plain label={`${isOpen ? 'Chiudi' : 'Apri'}: ${one.title}`} onPress={() => segna($, { [`${name}:${i}`]: !isOpen })}>
+              <Box key={`cap-riga-${name}-${i}`} width="100%" gap={1} alignItems="center" paddingY={0.15} hover={{ backgroundColor: 'userMessageBackgroundHover' }}>
+                <Box flexGrow={1} flexShrink={1} flexDirection="column">
+                  <Text weight="semibold" size="heading">{one.title}</Text>
+                  {!isOpen && <Text dimColor size="footnote" wrap="truncate-end">{one.hint}</Text>}
+                </Box>
+                <Box flexShrink={0}><Svg source={freccia(isOpen)} alt="" width={16} height={16} /></Box>
+              </Box>
+            </Button>
+            {inside}
+          </Box>
         </Box>,
       )
     }
@@ -69,8 +81,7 @@ export function registerCapitoli(on: Parameters<Register>[0]) {
           <Text dimColor size="footnote">{`${split.chapters.length} capitoli`}</Text>
           <Button key={`cap-tutti-${name}`} plain dimColor label={isAll ? 'Chiudi tutti' : 'Apri tutti'} onPress={() => segna($, Object.fromEntries(open.map((_, i) => [`${name}:${i}`, !isAll])))} />
         </Box>
-        {parts}
-        <Box key={`cap-fine-${name}`} height={0.05} width="100%" backgroundColor="promptBorder" />
+        <Box key={`cap-tutto-${name}`} flexDirection="column" gap={0.3}>{parts}</Box>
         {tail}
       </Box>
     )
