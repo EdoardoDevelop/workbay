@@ -2,6 +2,7 @@
 import type { Elements, RenderElement } from 'claude-code'
 
 import type { Pc, View } from '../types'
+import { ICON } from './logo-forme'
 import { pezzi, TONI } from './quieta'
 
 export type Strumento = { view: View; icon: string; title: string; short: string; status: string; badge?: string; /** In alto, piu' grande delle altre: cio' che si muove o aspetta. */ tone?: 'ok' | 'attesa' }
@@ -35,6 +36,17 @@ const graph = (net: { down: number; up: number }[]) => {
   const start = down[0]?.split(',')[0] ?? '600'
   const line = 'fill="none" stroke-width="1.3" vector-effect="non-scaling-stroke" stroke-linejoin="round"'
   return `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="18" viewBox="0 0 600 18" preserveAspectRatio="none"><path d="M0 17.5H600" stroke="${GREY}" stroke-opacity=".3" vector-effect="non-scaling-stroke"/><polygon points="${start},17 ${down.join(' ')} 600,17" fill="${BLUE}" fill-opacity=".18"/><polyline points="${down.join(' ')}" stroke="${BLUE}" ${line}/><polyline points="${points('up').join(' ')}" stroke="${GREY}" ${line}/></svg>`
+}
+
+/** Il logo e il nome, in cima alla pagina iniziale: la scheda dell'app non accetta un'icona nostra. */
+export function drawInsegna(elements: Elements['desktop'], hasSvg: boolean): RenderElement {
+  const { Box, Svg, Text } = elements
+  return (
+    <Box key="insegna" gap={1} alignItems="center">
+      {hasSvg && <Svg source={ICON} alt="" width={22} height={22} />}
+      <Text weight="semibold" size="heading">Workbay</Text>
+    </Box>
+  )
 }
 
 /** In alto l'attivita'; sotto gli strumenti in tessere uguali, sempre allo stesso posto. Si colora solo chi aspetta. */

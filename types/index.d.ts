@@ -185,6 +185,43 @@ export type Versione = { current: string; latest: string; phase: 'idle' | 'runni
 /** I capitoli aperti o chiusi a mano: «risposta:numero». */
 export type Capitoli = Record<string, boolean>
 
+export type StatoSottoagente = 'lavora' | 'attende' | 'finito' | 'errore' | 'fermato'
+
+export type Sottoagente = {
+  id: string
+  /** Il compito, con le parole di chi l'ha affidato. */
+  text: string
+  type: string
+  model: string
+  effort: string
+  state: StatoSottoagente
+  /** Inizio del lavoro in corso, e i millisecondi gia' lavorati nei giri precedenti. */
+  since: number
+  worked: number
+  /** Che cosa sta facendo adesso. */
+  doing: string
+  steps: number
+  bad: number
+  tokens: number
+  max: number
+  /** Il sottoagente che l'ha chiamato; vuoto se l'ha chiamato Claude. */
+  parent: string
+  /** La sua risposta finale, accorciata. */
+  answer: string
+  /** L'app lo ha elencato almeno una volta. */
+  isListed: boolean
+}
+
+/** `open`: di chi si legge la risposta; `all`: tutti i conclusi, e non solo gli ultimi. */
+export type SottoagentiVista = { open: string; all: boolean }
+
+/** `rosso`: cancella, spegne o isola. `giallo`: cambia qualcosa, o cancella singoli file. */
+export type Livello = 'rosso' | 'giallo'
+export type Giudizio = { level: Livello; why: string }
+/** `segnala`: solo il segno; `rossi`: conferma per i rossi; `tutti`: conferma anche per i gialli. */
+export type Modo = 'segnala' | 'rossi' | 'tutti'
+export type Segnalato = { id: string; level: Livello; why: string; command: string; where: 'pc' | 'remoto'; isAsked: boolean; outcome: 'attesa' | 'partito' | 'riuscito' | 'errore' | 'fermato' }
+
 declare module 'claude-code' {
   interface PluginState {
     workbay: {
@@ -229,6 +266,14 @@ declare module 'claude-code' {
       ctxView: Shaped<ContestoVista>
       limits: Shaped<Limiti | null>
       limitsOn: boolean
+      agents: Shaped<Sottoagente[]>
+      agentsNow: number
+      agentsView: Shaped<SottoagentiVista>
+      agentsOn: boolean
+      checkOn: boolean
+      checkMode: Modo
+      checkSeen: Shaped<Segnalato[]>
+      checkDraft: string
       release: Shaped<Versione>
       updatesOn: boolean
       opened: Shaped<Record<string, boolean>>

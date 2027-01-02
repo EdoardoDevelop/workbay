@@ -1,5 +1,12 @@
 # Novità
 
+## 0.28.0
+
+- Comandi pericolosi: quelli che cancellano, spengono o possono scollegare un PC hanno un segno nella chat e chiedono conferma prima di partire. Da Aspetto delle risposte scegli se solo segnalarli, chiedere per i pericolosi o chiedere sempre, oppure spegni tutto. L'elenco della sessione è in Attività
+- PC remoto: un comando pericoloso chiede conferma anche dopo «Esegui tutti fino alla disconnessione»
+- Sottoagenti nella pagina iniziale: chi sta lavorando, che cosa fa e com'è finita. Si spegne da Aspetto delle risposte
+- Logo di Workbay nel titolo del pannello
+
 ## 0.27.1
 
 - Un comando non riuscito, ripetuto uguale e poi riuscito, non conta più come errore: la barra segna «1 ripetuto» in grigio, e così le righe nella chat e il pannello Attività

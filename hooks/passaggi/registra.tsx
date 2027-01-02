@@ -3,8 +3,10 @@
 import { atom, read, update } from 'claude-code'
 import type { Elements, EngineInterface, Register, RenderElement } from 'claude-code'
 
+import type { Giudizio } from '../../types'
 import { freccia } from '../freccia'
 import { changeOf } from '../attivita'
+import { segniOf, segnoComando, segnoGruppo } from '../controllo/registra'
 import { accorcia, azioneOf, clean, erroreOf, isNostro, riassunto, testoOf, type Chiamata } from './passi'
 
 const stepsOn = atom({ plugin: 'workbay', key: 'stepsOn' } as const, true)
@@ -29,7 +31,7 @@ async function flip($: EngineInterface, key: string) {
 }
 
 /** Una riga, e sotto il comando e la risposta per intero quando e' aperta. */
-function drawPasso($: EngineInterface, ui: Elements['desktop'], call: Chiamata, key: string, isOpen: boolean, isRedone: boolean): RenderElement {
+function drawPasso($: EngineInterface, ui: Elements['desktop'], call: Chiamata, key: string, isOpen: boolean, isRedone: boolean, danger?: Giudizio): RenderElement {
   const { Box, Button, Code, Svg, Text } = ui
   const action = azioneOf(call.tool, call.input)!
   const input = (call.input ?? {}) as Record<string, unknown>
@@ -45,8 +47,9 @@ function drawPasso($: EngineInterface, ui: Elements['desktop'], call: Chiamata, 
       <Button key={`apri-${key}`} plain label={`${verb}: ${action.what}`} onPress={() => flip($, key)}>
         <Box key={`riga-${key}`} gap={1} alignItems="center">
           <Text color={isAgain ? undefined : isBad ? 'error' : call.isRunning || call.isInterrupted ? 'warning' : 'success'} dimColor={isAgain}>{call.isRunning ? '●' : isAgain ? '↻' : isBad ? '✗' : call.isInterrupted ? '–' : '✓'}</Text>
-          <Text weight="medium" color={isBad ? 'error' : undefined} dimColor={isAgain}>{verb}</Text>
+          <Box flexShrink={0}><Text weight="medium" color={isBad ? 'error' : undefined} dimColor={isAgain}>{verb}</Text></Box>
           <Box flexShrink={1}><Text dimColor wrap="truncate-end">{`${action.what}${call.isRunning ? '…' : ''}`}</Text></Box>
+          {danger && !isOpen && segnoComando(ui, danger)}
           {change && <Text size="footnote" tabular color="success">{`+${change.added}`}</Text>}
           {change && <Text size="footnote" tabular color="error">{`−${change.removed}`}</Text>}
           <Svg source={freccia(isOpen)} alt="" width={14} height={14} />
@@ -55,6 +58,7 @@ function drawPasso($: EngineInterface, ui: Elements['desktop'], call: Chiamata, 
       {isBad && !isOpen && <Box paddingLeft={2}><Text color="error" size="footnote">{erroreOf(call.tool, call.output) || 'L’app non dice perché.'}</Text></Box>}
       {isOpen && (
         <Box flexDirection="column" gap={0.5} paddingLeft={2}>
+          {danger && segnoComando(ui, danger, true)}
           {full.text !== '' && <Code source={full.text} language={action.lang} />}
           {full.left > 0 && <Text dimColor size="footnote">{`… altre ${full.left} righe`}</Text>}
           {change && <Code source={change.patch} format="diff" path={String(input.file_path ?? '')} />}
@@ -75,7 +79,7 @@ export function registerPassaggi(on: Parameters<Register>[0]) {
     if (e.surface !== 'desktop' || call.isExpanded === true || !isNostro(call.tool, call.input, call.output) || !(await read($, stepsOn))) return next(e)
     const ui = $.ui.resolve(e)
     const isOpen = (await read($, opened))[call.tool_use_id] === true
-    const row = drawPasso($, ui, call, call.tool_use_id, isOpen, (await read($, redone)).includes(call.tool_use_id))
+    const row = drawPasso($, ui, call, call.tool_use_id, isOpen, (await read($, redone)).includes(call.tool_use_id), (await segniOf($))(call.tool, call.input))
     // Senza la risposta non la inventiamo: sotto resta la riga dell'app.
     if (!isOpen || call.isRunning || call.output !== undefined) return row
     return <ui.Box flexDirection="column" gap={0.5}>{row}<ui.Box paddingLeft={2}>{await next(e)}</ui.Box></ui.Box>
@@ -97,15 +101,17 @@ export function registerPassaggi(on: Parameters<Register>[0]) {
     const { Box, Button, Svg, Text } = ui
     const open = await read($, opened)
     const again = await read($, redone)
+    const danger = await segniOf($)
     const isAgain = (i: number) => again.includes(keyOf(i))
     const keyOf = (i: number) => calls[i]?.tool_use_id ?? `${e.requestId}-${i}`
-    if (calls.length === 1) return drawPasso($, ui, calls[0]!, keyOf(0), open[keyOf(0)] === true, isAgain(0))
+    if (calls.length === 1) return drawPasso($, ui, calls[0]!, keyOf(0), open[keyOf(0)] === true, isAgain(0), danger(calls[0]!.tool, calls[0]!.input))
 
     const key = `gruppo-${keyOf(0)}`
     const isOpen = open[key] === true
     const live = isActive ? [...calls].reverse().find(call => call.isRunning) : undefined
     const doing = live && azioneOf(live.tool, live.input)
     const bad = calls.filter((call, i) => call.isErrored && !call.isInterrupted && !isAgain(i)).length
+    const red = calls.filter(call => danger(call.tool, call.input)?.level === 'rosso').length
     const title = doing ? `${doing.now} ${doing.what}…` : riassunto(calls)
     const shown = calls.map((call, i) => ({ call, i })).filter(({ call, i }) => isOpen || (call.isErrored && !call.isInterrupted && !isAgain(i)))
 
@@ -116,13 +122,14 @@ export function registerPassaggi(on: Parameters<Register>[0]) {
             <Text color={doing ? 'warning' : bad > 0 ? 'error' : 'success'}>{doing ? '●' : bad > 0 ? '✗' : '✓'}</Text>
             <Box flexShrink={1}><Text wrap="truncate-end">{title}</Text></Box>
             <Text dimColor size="footnote">{doing ? `passaggio ${calls.length}` : `${calls.length} passaggi`}</Text>
+            {red > 0 && !isOpen && segnoGruppo(ui, red)}
             {bad > 0 && <Text color="error" size="footnote">{bad === 1 ? '1 non riuscito' : `${bad} non riusciti`}</Text>}
             <Svg source={freccia(isOpen)} alt="" width={14} height={14} />
           </Box>
         </Button>
         {shown.length > 0 && (
           <Box flexDirection="column" gap={0.5} paddingLeft={2}>
-            {shown.map(({ call, i }) => drawPasso($, ui, call, keyOf(i), open[keyOf(i)] === true, isAgain(i)))}
+            {shown.map(({ call, i }) => drawPasso($, ui, call, keyOf(i), open[keyOf(i)] === true, isAgain(i), danger(call.tool, call.input)))}
           </Box>
         )}
         {/* L'app non ha detto se nel gruppo c'e' altro, o non ha dato una risposta: aperto, resta anche la sua riga. */}

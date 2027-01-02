@@ -12,13 +12,15 @@ import { apriGrande } from './mappa/apri'
 import { deveAprirsi, startAvvio } from './avvio'
 import { registerBarra, startBarra } from './barra/registra'
 import { AMBRA, pezzi, RIQUADRO } from './quieta'
-import { drawGriglia, drawPc } from './casa'
+import { drawGriglia, drawInsegna, drawPc } from './casa'
 import type { Strumento } from './casa'
 import { aggiornaContesto, drawContesto, registerContesto, startContesto } from './contesto/registra'
 import { openDocumenti, quantiDocumenti, registerDocumenti, startDocumenti } from './documenti/registra'
 import { openFilo, registerFilo, startFilo } from './filo/registra'
 import { drawVersione, startVersione } from './versione'
 import { aggiornaLimiti, drawLimiti, startLimiti } from './limiti/registra'
+import { onControlloPartito, pericoloRemoto, registerControllo, startControllo } from './controllo/registra'
+import { drawSottoagenti, registerSottoagenti, startSottoagenti } from './sottoagenti/registra'
 import { registerCapitoli, startCapitoli } from './capitoli/registra'
 import { aggiornaSospesi, quantiSospesi, registerSospesi, startSospesi } from './sospesi/registra'
 import { registerPassaggi, startPassaggi } from './passaggi/registra'
@@ -338,7 +340,7 @@ async function autoOpen($: EngineInterface) {
 
 /** Un comando sul PC collegato, dopo la conferma. */
 async function runRemote($: EngineInterface, e: unknown, wantsSsh: boolean) {
-  const input = e as { command?: unknown; timeout_seconds?: unknown }
+  const input = e as { command?: unknown; timeout_seconds?: unknown; tool_use_id?: unknown }
   const command = typeof input.command === 'string' ? input.command.trim() : ''
   if (!command) return { deny: 'The command is empty.' }
   const asked = Number(input.timeout_seconds ?? 60)
@@ -352,14 +354,16 @@ async function runRemote($: EngineInterface, e: unknown, wantsSsh: boolean) {
   if (isSsh !== wantsSsh) {
     return { deny: isSsh ? `${host} is connected over SSH: use the ssh_run tool with a shell command.` : `${host} is a Windows PC connected over WinRM: use the winrm_run tool with a PowerShell command.` }
   }
-  if (!isApproved) {
+  // Un comando pericoloso si chiede sempre, anche dopo un «esegui tutti», e non puo' accenderlo.
+  const danger = await pericoloRemoto($, command, isSsh).catch(() => 'Non riesco a leggere questo comando')
+  if (!isApproved || danger !== '') {
     const answer = await $.ui
-      .ask(`Eseguire questo comando su ${host}?\n\n${command}`, {
-        options: [ONCE, ALWAYS, NO],
+      .ask(`${danger === '' ? '' : `${danger}. `}Eseguire questo comando su ${host}?\n\n${command}`, {
+        options: danger === '' ? [ONCE, ALWAYS, NO] : [ONCE, NO],
         header: 'PC remoto',
       })
       .catch(() => NO)
-    if (answer !== ONCE && answer !== ALWAYS) {
+    if (answer !== ONCE && (answer !== ALWAYS || danger !== '')) {
       return { deny: answer === NO ? 'The user declined this command.' : `The user did not approve it and wrote: ${answer}` }
     }
     // La risposta vale per il PC mostrato nella domanda, non per un altro.
@@ -367,6 +371,7 @@ async function runRemote($: EngineInterface, e: unknown, wantsSsh: boolean) {
     if (answer === ALWAYS) isApproved = true
   }
 
+  await onControlloPartito($, input.tool_use_id).catch(() => undefined)
   await update($, ran, (list): Ran[] => [...list, { command, outcome: 'running' as const }].slice(-5))
   const reply = await request($, token, { op: 'run', command, timeout })
   await update($, ran, (list): Ran[] =>
@@ -396,6 +401,8 @@ export const register: Register = on => {
   registerBarra(on)
   registerAiuti(on)
   registerContesto(on)
+  registerSottoagenti(on)
+  registerControllo(on)
   registerTemi(on)
 
   on('session.start', async ($, e, next) => {
@@ -413,6 +420,8 @@ export const register: Register = on => {
     await startTemi($)
     await startAvvio($)
     await startLimiti($)
+    await startSottoagenti($)
+    await startControllo($)
     await startVersione($)
     // Un ricaricamento chiude il processo: lo stato riparte da scollegato.
     await update($, link, () => IDLE)
@@ -995,8 +1004,10 @@ export const register: Register = on => {
 
     return (
       <Box flexDirection="column" gap={1}>
+        {drawInsegna(elements, hasSvg)}
         {await drawVersione($, elements)}
         {drawGriglia(elements, hasSvg, tools, open)}
+        {await drawSottoagenti($, elements, hasSvg)}
         {await drawContesto($, elements)}
         {await drawLimiti($, elements)}
         {drawPc(elements, hasSvg, now)}

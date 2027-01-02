@@ -76,7 +76,7 @@ test('barra: dal lavoro al riepilogo', async ($, on) => {
   await call('Edit', { file_path: 'C:\\a\\uno.txt' })
   await call('Edit', { file_path: 'C:\\a\\uno.txt' })
   await call(PLAN, { advance: true })
-  // Il lavoro di un aiutante non entra nel conto.
+  // Il lavoro di un sottoagente non entra nel conto.
   await call('Bash', { command: 'rotto', agentId: 'z' })
   await end('answer', 160_000)
   const done = await text()

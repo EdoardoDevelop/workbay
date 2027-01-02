@@ -3,8 +3,10 @@ import type { Elements, EngineInterface, Register } from 'claude-code'
 
 import { onFine, onInizio, onStrumento } from './aiuti/registra'
 import { onBarraDopo, onBarraFine, onBarraInizio, onBarraPrima, onBarraRipetuti } from './barra/registra'
+import { drawSegnalati, onControllo, onControlloFine } from './controllo/registra'
 import { onDocumentiFine } from './documenti/registra'
 import { onFiloFine, onFiloInizio } from './filo/registra'
+import { onSottoagenteEsito, onSottoagenteFine, onSottoagenteParte, onSottoagentePasso } from './sottoagenti/registra'
 import { onSospesiFine, onSospesiInizio } from './sospesi/registra'
 import { onRisposta, onTurno } from './impara/impara'
 import { mostra } from './impara/registra'
@@ -57,7 +59,7 @@ export const describe = (tool: string, input: Record<string, unknown>): string =
     case 'Grep': case 'Glob': return `Cerca ${cut(of('pattern'), 60)}`
     case 'WebSearch': return `Cerca sul web: ${cut(of('query'), 70)}`
     case 'WebFetch': return `Legge ${cut(of('url'), 70)}`
-    case 'Agent': return `Aiutante: ${cut(of('description'), 70)}`
+    case 'Agent': return `Sottoagente: ${cut(of('description'), 70)}`
     case 'Skill': return `Abilità: ${of('skill')}`
   }
   const mcp = /^mcp__(.+?)__(.+)$/.exec(tool)
@@ -162,7 +164,7 @@ export function registerAttivita(on: Parameters<Register>[0]) {
     return { text: 'Attività aperta.' }
   })
 
-  // Guarda soltanto: la chiamata passa com'e' e il suo esito torna com'e'.
+  // La chiamata passa com'e' e il suo esito torna com'e'; solo un comando pericoloso puo' fermarsi prima, a una domanda.
   on('tool.call', async ($, e, next) => {
     const input = e as unknown as Record<string, unknown>
     const tool = String(e.tool)
@@ -171,21 +173,29 @@ export function registerAttivita(on: Parameters<Register>[0]) {
     const bar = typeof input.agentId === 'string' ? 0 : await onBarraPrima($, tool, input).catch(() => 0)
     const key = chiaveOf(tool, input)
     const mine = { step: id, bar, use: typeof input.tool_use_id === 'string' ? input.tool_use_id : '' }
+    const agent = typeof input.agentId === 'string' ? input.agentId : ''
+    if (agent !== '') await onSottoagentePasso($, agent, tool, input).catch(() => undefined)
     const seconds = async () => Math.round((await $.clock.now()) - began) / 1000
     try {
-      const answer = await next(e)
+      // Un comando pericoloso non confermato non arriva all'app.
+      const stop = await onControllo($, tool, input)
+      const answer: Awaited<ReturnType<typeof next>> = stop ?? await next(e)
       const ok = answer.deny === undefined && answer.isError !== true
       const path = typeof input.file_path === 'string' ? input.file_path : ''
       const change = ok && path !== '' && (tool === 'Edit' || tool === 'Write') ? changeOf(tool, input, answer.result) : undefined
       await finish($, id, ok, await seconds(), change && { path, ...change }).catch(() => undefined)
+      await onControlloFine($, tool, input, ok).catch(() => undefined)
       await onBarraDopo($, bar, tool, ok, answer.result ?? answer.deny, change && { path, added: change.added, removed: change.removed }).catch(() => undefined)
       await onEsito($, key, ok, mine).catch(() => undefined)
+      if (agent !== '') await onSottoagenteEsito($, agent, tool, ok).catch(() => undefined)
       if (typeof input.agentId !== 'string') onStrumento(tool, input, ok)
       return answer
     } catch (error) {
       await finish($, id, false, await seconds()).catch(() => undefined)
+      await onControlloFine($, tool, input, false).catch(() => undefined)
       await onBarraDopo($, bar, tool, false, String(error)).catch(() => undefined)
       await onEsito($, key, false, mine).catch(() => undefined)
+      if (agent !== '') await onSottoagenteEsito($, agent, tool, false).catch(() => undefined)
       throw error
     }
   })
@@ -199,6 +209,8 @@ export function registerAttivita(on: Parameters<Register>[0]) {
       await onBarraInizio($).catch(() => undefined)
       await onFiloInizio($, e.text).catch(() => undefined)
       await onSospesiInizio($).catch(() => undefined)
+    } else {
+      await onSottoagenteParte($, e.agentId!).catch(() => undefined)
     }
     return next(e)
   })
@@ -211,6 +223,8 @@ export function registerAttivita(on: Parameters<Register>[0]) {
       onDocumentiFine($)
       if (!e.isAborted) await onFine($, e.answer, e.reason)
       onRisposta($, e.isAborted ? '' : e.answer, e.reason, saved => mostra($, saved))
+    } else {
+      await onSottoagenteFine($, e.agentId, e.reason, e.answer, e.durationMs).catch(() => undefined)
     }
     return next(e)
   })
@@ -281,6 +295,7 @@ export function registerAttivita(on: Parameters<Register>[0]) {
             {elenco('files', now.files.map(file))}
           </Box>
         )}
+        {await drawSegnalati($, $.ui.resolve(e) as Elements['desktop'], e.surface !== 'terminal')}
         <Box flexDirection="column" gap={0.7}>
           {occhiello('Passi')}
           {now.steps.length === 0 && <Text dimColor size="footnote">Qui compare ogni file letto, comando eseguito e ricerca.</Text>}

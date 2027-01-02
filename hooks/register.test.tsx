@@ -107,6 +107,20 @@ test('collega, chiede conferma, esegue e disconnette', async ($, on) => {
   answer = 'Esegui'
   expect(JSON.stringify(await call())).toContain('PC-PROVA')
   expect(sent[1]).toMatchObject({ op: 'run', command: 'hostname', timeout: 60 })
+  answer = 'Esegui tutti fino alla disconnessione'
+  await call()
+  const before = questions.length
+  await call()
+  expect(questions.length).toBe(before)
+  const bad = () => $.tool.call({ tool: 'mcp__workbay__winrm_run', command: 'Restart-Computer -Force' } as never)
+  // «Esegui tutti» qui non e' tra le risposte: non vale come un si'.
+  expect(JSON.stringify(await bad())).not.toContain('PC-PROVA')
+  answer = 'Annulla'
+  expect(JSON.stringify(await bad())).toContain('declined')
+  expect(questions.length).toBe(before + 2)
+  answer = 'Esegui'
+  expect(JSON.stringify(await bad())).toContain('PC-PROVA')
+  expect(questions.length).toBe(before + 3)
 
   await ui.press({ key: 'stop' })
   expect(await ui.find({ type: 'Text', text: /Nessuna connessione/ })).toBeDefined()

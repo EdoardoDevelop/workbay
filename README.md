@@ -4,17 +4,19 @@ Un pannello di strumenti di fianco alla chat di **Claude Code**: che cosa sta fa
 
 *A side panel of tools for Claude Code. The interface is in Italian.*
 
-> Workbay è un progetto indipendente: non è fatto né approvato da Anthropic.
+> Workbay è un progetto indipendente: non è fatto né approvato da Anthropic. Claude e il suo personaggio, richiamato nel riquadro dei sottoagenti, sono di Anthropic.
 
 ## Che cosa c'è dentro
 
 - **Attività**: i passaggi di Claude dal vivo, i file cambiati, una barra di avanzamento sopra il campo di testo
+- **Sottoagenti**: chi sta lavorando per Claude, che cosa fa e com'è finita
+- **Comandi pericolosi**: un segno accanto ai comandi che cancellano, spengono o scollegano, con una conferma prima di partire. È un aiuto, non una garanzia: riconosce i comandi più noti
 - **Filo**: tutte le domande della conversazione, con ricerca e punti salvati
 - **In sospeso**: domande senza risposta e passi da spuntare, raccolti dalle risposte
 - **Documenti**: i file della conversazione, a portata di clic
 - **Contesto e limiti**: che cosa riempie la conversazione e quanto resta del piano
 - **Consiglio**: la stessa domanda a più AI, con una sintesi
-- **PC remoto**: comandi su Windows (WinRM) e Linux (SSH), ognuno con la tua conferma
+- **PC remoto**: comandi su Windows (WinRM) e Linux (SSH), con la tua conferma
 - **Memoria**: note e pagine collegate, con mappa, valide in tutte le sessioni
 - **Aspetto**: avvisi, tabelle da copiare, schemi, grafici e formule nelle risposte
 - **Temi**: colori, sfondi animati, disegni e luce attorno al campo di testo

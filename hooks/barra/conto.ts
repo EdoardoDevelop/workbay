@@ -15,7 +15,7 @@ const cut = (text: string, max = 90) => (text.length > max ? `${text.slice(0, ma
 /** Che cosa sta facendo, in prima persona. */
 export function fraseOf(tool: string, input: Dati): string {
   if (tool === 'AskUserQuestion' || tool === 'ExitPlanMode') return 'Aspetto la tua risposta'
-  if (tool === 'Agent') return cut(`Ho affidato un pezzo a un aiutante: ${String(input.description ?? '')}`)
+  if (tool === 'Agent') return cut(`Ho affidato un pezzo a un sottoagente: ${String(input.description ?? '')}`)
   const known = azioneOf(tool, { ...input, run_in_background: undefined })
   if (known) return cut(`${known.now}${known.what === '' ? '' : `: ${known.what}`}`)
   const mcp = /^mcp__(.+?)__(.+)$/.exec(tool)

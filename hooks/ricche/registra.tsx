@@ -6,6 +6,8 @@ import { accendiDocumenti } from '../documenti/registra'
 import { accendiAvvio } from '../avvio'
 import { accendiFilo } from '../filo/registra'
 import { accendiLimiti } from '../limiti/registra'
+import { drawControllo } from '../controllo/registra'
+import { accendiSottoagenti } from '../sottoagenti/registra'
 import { accendiVersione } from '../versione'
 import { accendiSospesi } from '../sospesi/registra'
 import type { ColorMode, View } from '../../types'
@@ -27,6 +29,7 @@ const stepsOn = atom({ plugin: 'workbay', key: 'stepsOn' } as const, true)
 const helpsOn = atom({ plugin: 'workbay', key: 'helpsOn' } as const, true)
 const openOn = atom({ plugin: 'workbay', key: 'openOn' } as const, true)
 const limitsOn = atom({ plugin: 'workbay', key: 'limitsOn' } as const, true)
+const agentsOn = atom({ plugin: 'workbay', key: 'agentsOn' } as const, true)
 const updatesOn = atom({ plugin: 'workbay', key: 'updatesOn' } as const, true)
 const threadOn = atom({ plugin: 'workbay', key: 'threadOn' } as const, true)
 const docsOn = atom({ plugin: 'workbay', key: 'docsOn' } as const, true)
@@ -224,6 +227,7 @@ export function registerRicche(on: Parameters<Register>[0]) {
     const hasDocs = await read($, docsOn)
     const opens = await read($, openOn)
     const hasLimits = await read($, limitsOn)
+    const hasAgents = await read($, agentsOn)
     const tellsNew = await read($, updatesOn)
     const [hasChapters, hasPending] = [await read($, chaptersOn), await read($, pendingOn)]
     const [steps, tips, bar, hasThread] = [await read($, stepsOn), await read($, helpsOn), await read($, barOn), await read($, threadOn)]
@@ -252,9 +256,11 @@ export function registerRicche(on: Parameters<Register>[0]) {
           levetta('pending-on', 'Elenco delle cose in sospeso', hasPending, () => accendiSospesi($, !hasPending)),
           levetta('docs-on', 'Elenco dei documenti della conversazione', hasDocs, () => accendiDocumenti($, !hasDocs)),
         ])}
+        {await drawControllo($, $.ui.resolve(e) as Elements['desktop'], e.surface !== 'terminal')}
         {gruppo('pannello', 'Pannello e avvio', [
           levetta('open-on', 'Pannello aperto all’inizio di ogni sessione', opens, () => accendiAvvio($, !opens)),
           levetta('limits-on', 'Limiti del piano nella pagina iniziale', hasLimits, () => accendiLimiti($, !hasLimits)),
+          levetta('agents-on', 'Sottoagenti nella pagina iniziale', hasAgents, () => accendiSottoagenti($, !hasAgents)),
           levetta('updates-on', 'Avviso quando esce una versione nuova', tellsNew, () => accendiVersione($, !tellsNew)),
         ])}
         <Box flexDirection="column" gap={0.5}>
